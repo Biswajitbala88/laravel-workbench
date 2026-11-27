@@ -1,0 +1,7 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/products?per_page=15&search="
+method: GET
+headers:
+  Accept: application/json
+order: 1000

@@ -1,0 +1,12 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/products"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+body:
+  type: json
+  content: '{"name":"Laptop","description":"14 inch, 16GB RAM","price":999.99,"stock":10}'
+order: 3000

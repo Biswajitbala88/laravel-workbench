@@ -1,0 +1,108 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class ProductApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_anyone_can_list_products_with_pagination_and_search(): void
+    {
+        Product::factory()->count(3)->create();
+        Product::factory()->create(['name' => 'Blue Widget']);
+
+        $this->getJson('/api/products?per_page=2')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('total', 4);
+
+        $this->getJson('/api/products?search=Widget')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Blue Widget');
+    }
+
+    public function test_anyone_can_view_a_product(): void
+    {
+        $product = Product::factory()->create();
+
+        $this->getJson("/api/products/{$product->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $product->id);
+    }
+
+    public function test_missing_product_returns_404(): void
+    {
+        $this->getJson('/api/products/999')->assertNotFound();
+    }
+
+    public function test_guest_cannot_create_update_or_delete(): void
+    {
+        $product = Product::factory()->create();
+
+        $this->postJson('/api/products', ['name' => 'X', 'price' => 1])->assertUnauthorized();
+        $this->putJson("/api/products/{$product->id}", ['name' => 'Y'])->assertUnauthorized();
+        $this->deleteJson("/api/products/{$product->id}")->assertUnauthorized();
+    }
+
+    public function test_authenticated_user_can_create_product(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/products', [
+            'name' => 'Laptop',
+            'description' => '14 inch',
+            'price' => 999.5,
+            'stock' => 10,
+        ])->assertCreated()
+            ->assertJsonPath('data.name', 'Laptop')
+            ->assertJsonPath('data.price', '999.50')
+            ->assertJsonPath('data.stock', 10);
+
+        $this->assertDatabaseHas('products', ['name' => 'Laptop', 'stock' => 10]);
+    }
+
+    public function test_create_defaults_stock_to_zero(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/products', ['name' => 'Pen', 'price' => 2])
+            ->assertCreated()
+            ->assertJsonPath('data.stock', 0);
+    }
+
+    public function test_create_validates_input(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/products', ['price' => -5, 'stock' => -1])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name', 'price', 'stock']);
+    }
+
+    public function test_authenticated_user_can_partially_update_product(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $product = Product::factory()->create(['name' => 'Old', 'price' => 10]);
+
+        $this->patchJson("/api/products/{$product->id}", ['price' => 15])
+            ->assertOk()
+            ->assertJsonPath('data.price', '15.00')
+            ->assertJsonPath('data.name', 'Old');
+    }
+
+    public function test_authenticated_user_can_delete_product(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $product = Product::factory()->create();
+
+        $this->deleteJson("/api/products/{$product->id}")->assertOk();
+        $this->assertDatabaseMissing('products', ['id' => $product->id]);
+    }
+}
