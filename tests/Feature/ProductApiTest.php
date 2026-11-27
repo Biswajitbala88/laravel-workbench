@@ -39,7 +39,24 @@ class ProductApiTest extends TestCase
 
     public function test_missing_product_returns_404(): void
     {
-        $this->getJson('/api/products/999')->assertNotFound();
+        $this->getJson('/api/products/999')
+            ->assertNotFound()
+            ->assertExactJson(['success' => false, 'message' => 'Product not found.']);
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->putJson('/api/products/999', ['name' => 'X'])
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Product not found.');
+        $this->deleteJson('/api/products/999')
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Product not found.');
+    }
+
+    public function test_unknown_api_route_returns_clean_404(): void
+    {
+        $this->getJson('/api/does-not-exist')
+            ->assertNotFound()
+            ->assertExactJson(['success' => false, 'message' => 'Resource not found.']);
     }
 
     public function test_guest_cannot_create_update_or_delete(): void
