@@ -61,6 +61,16 @@ class AuthApiTest extends TestCase
         $this->getJson('/api/auth/me')->assertUnauthorized();
     }
 
+    public function test_protected_route_without_accept_header_returns_401_not_500(): void
+    {
+        $this->get('/api/auth/me')
+            ->assertUnauthorized()
+            ->assertExactJson(['message' => 'Unauthenticated.']);
+
+        $this->post('/api/products', ['name' => 'X', 'price' => 1])
+            ->assertUnauthorized();
+    }
+
     public function test_forgot_and_reset_password(): void
     {
         Notification::fake();
