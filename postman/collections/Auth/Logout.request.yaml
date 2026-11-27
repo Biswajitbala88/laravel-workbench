@@ -1,0 +1,8 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/auth/logout"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 4000

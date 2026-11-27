@@ -1,0 +1,6 @@
+name: staging
+values:
+  - key: base-url
+    value: ''
+  - key: YOUR_TOKEN
+    value: ''
