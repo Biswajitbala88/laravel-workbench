@@ -13,6 +13,8 @@ class Order extends Model
 
     public const STATUS_PLACED = 'placed';
 
+    public const STATUS_PAID = 'paid';
+
     public const STATUS_CANCELLED = 'cancelled';
 
     protected $fillable = [
@@ -20,6 +22,7 @@ class Order extends Model
         'status',
         'total',
         'cancelled_at',
+        'paid_at',
     ];
 
     protected function casts(): array
@@ -27,6 +30,7 @@ class Order extends Model
         return [
             'total' => 'decimal:2',
             'cancelled_at' => 'datetime',
+            'paid_at' => 'datetime',
         ];
     }
 
@@ -38,5 +42,10 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 }

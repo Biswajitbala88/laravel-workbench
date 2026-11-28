@@ -39,6 +39,10 @@ Every question starts from something real in the code, so you can open the file 
 | Database indexing | [performance/database-indexing.md](performance/database-indexing.md) | 5 | Measured EXPLAIN on 200k rows, composite order, keyset |
 | Query optimization | [performance/query-optimization.md](performance/query-optimization.md) | 4 | Aggregate in SQL, process for slow endpoints |
 | Caching | [performance/caching.md](performance/caching.md) | 5 | Invalidation on every write path, flexible(), stampede |
+| Payment gateway | [integrations/payment-gateway.md](integrations/payment-gateway.md) | 5 | Intents, no locks across HTTP, idempotent retries, cents |
+| Webhooks | [integrations/webhooks.md](integrations/webhooks.md) | 6 | HMAC over raw body, replay window, dedupe, ordering |
+| SMS & email | [integrations/notifications.md](integrations/notifications.md) | 4 | Custom channel, per-channel queueing, afterCommit |
+| Third-party APIs | [integrations/third-party-api.md](integrations/third-party-api.md) | 5 | Timeouts, retries, stale fallback, Http::fake |
 | API errors | [error-handling/api-errors.md](error-handling/api-errors.md) | 7 | Status semantics, exception rendering, debug leaks |
 | Testing | [testing/api-testing.md](testing/api-testing.md) | 6 | Feature tests, fakes, test isolation |
 
@@ -73,4 +77,6 @@ These were real weaknesses in this codebase. Each was found, then fixed, and the
 6. `/api/products/1abc` returned product 1 on MySQL ([product-crud.md Q8](products/product-crud.md#q8-apiproducts1abc-returns-product-1--explain)).
 7. Response shapes differed between endpoints ([api-errors.md Q6](error-handling/api-errors.md#q6-the-frontend-team-says-your-api-is-inconsistent)).
 9. Cached products showed stale stock after orders, because query-builder writes skip observers ([caching.md Q1](performance/caching.md#q1-we-cached-products-a-customer-sees-5-in-stock-orders-3-and-the-page-still-says-5-what-did-you-miss)).
+10. Cached models came back as `__PHP_Incomplete_Class` from the database cache store; tests missed it because the array store didn't serialize ([caching.md Q6](performance/caching.md#q6-tests-were-green-production-threw-__php_incomplete_class-from-the-cache-why)).
+11. `Http::retry()` turned an unknown currency (404) into a 503 outage response ([third-party-api.md Q3](integrations/third-party-api.md#q3-a-bug-found-while-building-this-unknown-currencies-returned-503-why)).
 8. A deadlock that survived all retries returned a 500 instead of a retry-able 503 ([deadlocks.md Q4](concurrency/deadlocks.md#q4-all-3-attempts-deadlocked-what-should-the-client-see)).

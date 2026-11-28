@@ -17,6 +17,8 @@ class RegisterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            // Optional, E.164 (+ country code, digits only) so SMS providers accept it as-is.
+            'phone' => ['sometimes', 'nullable', 'string', 'regex:/^\+[1-9][0-9]{7,14}$/'],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ];
     }

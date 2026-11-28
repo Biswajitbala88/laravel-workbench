@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Order;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -15,17 +14,19 @@ class SalesReport
      * The N+1 version (load products, then for each: $product->orderItems->sum('quantity'))
      * runs 1 + N queries and pulls every order item into PHP memory.
      *
-     * @return Collection<int, object{product_id:int|null, product_name:string, units:int, revenue:string, orders:int}>
+     * Cached as a plain array: cache stores won't unserialize objects (Collection, stdClass).
+     *
+     * @return array<int, array{product_id:int|null, product_name:string, units:int, revenue:string, orders:int}>
      */
-    public function topProducts(int $limit, int $days): Collection
+    public function topProducts(int $limit, int $days): array
     {
         // flexible(): fresh for 5 min; between 5 and 10 min the stale value is
         // served instantly and refreshed in the background (after the response),
         // so no request ever waits for this query once the cache is warm.
-        return Cache::flexible("reports:top-products:{$limit}:{$days}", [300, 600], fn () => $this->query($limit, $days));
+        return Cache::flexible("reports:v2:top-products:{$limit}:{$days}", [300, 600], fn () => $this->query($limit, $days));
     }
 
-    private function query(int $limit, int $days): Collection
+    private function query(int $limit, int $days): array
     {
         return DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
@@ -43,12 +44,13 @@ class SalesReport
             ->orderByDesc('units')
             ->limit($limit)
             ->get()
-            ->map(fn ($row) => (object) [
+            ->map(fn ($row) => [
                 'product_id' => $row->product_id === null ? null : (int) $row->product_id,
                 'product_name' => $row->product_name,
                 'units' => (int) $row->units,
                 'revenue' => number_format((float) $row->revenue, 2, '.', ''),
                 'orders' => (int) $row->orders,
-            ]);
+            ])
+            ->all();
     }
 }

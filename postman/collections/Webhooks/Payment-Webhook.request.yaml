@@ -1,0 +1,12 @@
+$kind: http-request
+description: "Compute X-Signature as t=<unix>,v1=hex(HMAC-SHA256(\"<unix>.<raw body>\", PAYMENT_WEBHOOK_SECRET)). See doc/integrations/webhooks.md for a curl that signs it."
+url: "{{base-url}}/api/webhooks/payments"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  X-Signature: "t=TIMESTAMP,v1=HMAC_SHA256_OF_TIMESTAMP.BODY"
+body:
+  type: json
+  content: '{"id":"evt_123","type":"payment.succeeded","data":{"payment_id":"pi_fake_xxx"}}'
+order: 1000

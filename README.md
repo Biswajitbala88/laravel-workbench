@@ -51,10 +51,10 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 - [ ] Secure API Development
 
 ### Real-World Integrations
-- [ ] Payment Gateway Integration
-- [ ] SMS & Email Notifications
-- [ ] Third-Party API Integration
-- [ ] Webhook Handling
+- [x] Payment Gateway Integration
+- [x] SMS & Email Notifications
+- [x] Third-Party API Integration
+- [x] Webhook Handling
 
 ### Testing & Deployment
 - [x] Feature Testing

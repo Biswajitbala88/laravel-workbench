@@ -35,4 +35,31 @@ return [
         ],
     ],
 
+    // Payment gateway: "fake" (local, no network) or "stripe".
+    'payments' => [
+        'driver' => env('PAYMENT_DRIVER', 'fake'),
+        'currency' => env('PAYMENT_CURRENCY', 'USD'),
+        // Shared secret used to sign webhooks (X-Signature header).
+        'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET', ''),
+        'webhook_tolerance' => (int) env('PAYMENT_WEBHOOK_TOLERANCE', 300),
+        'stripe' => [
+            'secret' => env('STRIPE_SECRET', ''),
+            'base_url' => env('STRIPE_BASE_URL', 'https://api.stripe.com/v1'),
+        ],
+    ],
+
+    // SMS: "log" (writes to laravel.log) or "twilio".
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+        'twilio' => [
+            'sid' => env('TWILIO_SID', ''),
+            'token' => env('TWILIO_TOKEN', ''),
+            'from' => env('TWILIO_FROM', ''),
+        ],
+    ],
+
+    'exchange_rates' => [
+        'base_url' => env('EXCHANGE_RATES_URL', 'https://api.frankfurter.dev/v1'),
+    ],
+
 ];

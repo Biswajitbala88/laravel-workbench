@@ -67,3 +67,16 @@
 - The `database` driver works, but it adds load to the same DB you're trying to protect.
 - `file` / `array` are per server or per process, so each server has its own cache and invalidation breaks with multiple servers.
 - Also use **cache prefixes per environment**, so staging and production sharing one Redis can't read each other's keys.
+
+---
+
+### Q6. Tests were green. Production threw `__PHP_Incomplete_Class` from the cache. Why?
+**Level:** 🔴 Senior: real issue in this repo (✅ Fixed in this repo)
+
+**Strong answer:**
+- The first version cached the **Eloquent model object**. Laravel 13's `cache.serializable_classes => false` makes the database and Redis stores call `unserialize()` with **no allowed classes**. That's a defence against PHP object-injection gadgets if someone can write to your cache. The model came back as `__PHP_Incomplete_Class`, and the endpoint returned a 500.
+- Tests used the `array` store with `serialize => false`. It keeps PHP objects in memory, so the bug was invisible. We only found it by running the API against the real database cache.
+- Fixes:
+  1. Cache **plain arrays** (`getAttributes()`, then rehydrate with `newFromBuilder()`). The report caches an array, not a Collection.
+  2. Make the test cache serialize like production (`CACHE_ARRAY_SERIALIZE=true` in phpunit.xml). With that, the old code fails 2 tests.
+  3. **Version the key** (`products:v2:{id}`). Entries already cached in the old format are never read again, so no flush is needed at deploy time.

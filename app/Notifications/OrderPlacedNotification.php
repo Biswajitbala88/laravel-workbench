@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Order;
+use App\Notifications\Channels\SmsChannel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -13,10 +14,10 @@ class OrderPlacedNotification extends Notification
 
     public function __construct(public readonly Order $order) {}
 
-    /** @return array<int, string> */
+    /** Email always; SMS only for users who gave a phone number. */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return $notifiable->phone ? ['mail', SmsChannel::class] : ['mail'];
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -30,5 +31,11 @@ class OrderPlacedNotification extends Notification
         }
 
         return $mail->line("Total: {$this->order->total}");
+    }
+
+    /** Keep it under 160 GSM-7 chars: one SMS segment, one charge. */
+    public function toSms(object $notifiable): string
+    {
+        return "Order #{$this->order->id} confirmed. Total {$this->order->total}. Thank you!";
     }
 }

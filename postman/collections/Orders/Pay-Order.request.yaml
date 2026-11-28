@@ -1,0 +1,9 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/orders/1/pay"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+  Idempotency-Key: "{{$guid}}"
+order: 4500

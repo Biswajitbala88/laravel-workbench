@@ -1,0 +1,7 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/products/1/price?currency=EUR"
+method: GET
+headers:
+  Accept: application/json
+order: 8000
