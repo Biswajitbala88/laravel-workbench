@@ -13,11 +13,11 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 ### Database & Concurrency
 - [x] Database Transactions
 - [x] Row-Level Locking (`lockForUpdate`)
-- [ ] Race Conditions
-- [ ] Deadlock Prevention & Handling
-- [ ] Optimistic vs Pessimistic Locking
-- [ ] Atomic Database Operations
-- [ ] Idempotency & Duplicate Request Prevention
+- [x] Race Conditions
+- [x] Deadlock Prevention & Handling
+- [x] Optimistic vs Pessimistic Locking
+- [x] Atomic Database Operations
+- [x] Idempotency & Duplicate Request Prevention
 
 ### Laravel Architecture
 - [ ] Service Container & Dependency Injection

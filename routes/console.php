@@ -12,6 +12,9 @@ Artisan::command('inspire', function () {
 // Daily: delete Sanctum tokens that expired more than 24 hours ago.
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
+// Daily: delete rows of every Prunable model (e.g. idempotency keys older than 24h).
+Schedule::command('model:prune')->daily();
+
 // Promote an existing user to admin: php artisan app:make-admin you@example.com
 Artisan::command('app:make-admin {email}', function (string $email) {
     $user = User::where('email', $email)->first();

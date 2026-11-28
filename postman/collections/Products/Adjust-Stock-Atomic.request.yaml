@@ -1,0 +1,12 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/products/1/stock/adjust"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+body:
+  type: json
+  content: '{"delta":10}'
+order: 7000

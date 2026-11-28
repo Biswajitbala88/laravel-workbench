@@ -23,6 +23,11 @@ Every question starts from something real in the code, so you can open the file 
 | Product CRUD | [products/product-crud.md](products/product-crud.md) | 10 | Authorization, money, pagination, race conditions, route binding |
 | Database transactions | [orders/database-transactions.md](orders/database-transactions.md) | 11 | Atomicity, rollback, deadlock retries, price snapshots, side effects |
 | Row-level locking | [orders/row-level-locking.md](orders/row-level-locking.md) | 9 | `FOR UPDATE`, lock scope, lock waits, atomic vs locked, MySQL proof |
+| Race conditions | [concurrency/race-conditions.md](concurrency/race-conditions.md) | 5 | Check-then-act, lost updates, `demo:race` MySQL proof |
+| Atomic operations | [concurrency/atomic-operations.md](concurrency/atomic-operations.md) | 5 | Single-statement updates, UNSIGNED arithmetic |
+| Optimistic vs pessimistic | [concurrency/optimistic-vs-pessimistic-locking.md](concurrency/optimistic-vs-pessimistic-locking.md) | 5 | Version column, 409 vs lock, contention |
+| Deadlocks | [concurrency/deadlocks.md](concurrency/deadlocks.md) | 5 | Lock ordering, retries, 503 on exhaustion |
+| Idempotency | [concurrency/idempotency.md](concurrency/idempotency.md) | 5 | Idempotency-Key, unique-index claim, replay |
 | API errors | [error-handling/api-errors.md](error-handling/api-errors.md) | 7 | Status semantics, exception rendering, debug leaks |
 | Testing | [testing/api-testing.md](testing/api-testing.md) | 6 | Feature tests, fakes, test isolation |
 
@@ -56,3 +61,4 @@ These were real weaknesses in this codebase. Each was found, then fixed, and the
 5. Any logged-in user could edit or delete any product ([product-crud.md Q2](products/product-crud.md#q2-a-customer-just-deleted-your-whole-catalogue)).
 6. `/api/products/1abc` returned product 1 on MySQL ([product-crud.md Q8](products/product-crud.md#q8-apiproducts1abc-returns-product-1--explain)).
 7. Response shapes differed between endpoints ([api-errors.md Q6](error-handling/api-errors.md#q6-the-frontend-team-says-your-api-is-inconsistent)).
+8. A deadlock that survived all retries returned a 500 instead of a retry-able 503 ([deadlocks.md Q4](concurrency/deadlocks.md#q4-all-3-attempts-deadlocked-what-should-the-client-see)).

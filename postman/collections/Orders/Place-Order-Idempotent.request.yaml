@@ -1,0 +1,13 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/orders"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+  Idempotency-Key: "{{$guid}}"
+body:
+  type: json
+  content: '{"items":[{"product_id":1,"quantity":1}]}'
+order: 1500

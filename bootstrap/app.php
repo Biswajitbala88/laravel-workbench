@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureIdempotency;
+use App\Support\ConcurrencyErrors;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +23,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(
             fn (Request $request) => $request->is('api/*') ? null : route('login'),
         );
+
+        $middleware->alias([
+            'idempotent' => EnsureIdempotency::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
@@ -39,5 +45,17 @@ return Application::configure(basePath: dirname(__DIR__))
                 : 'Resource not found.';
 
             return response()->json(['message' => $message], 404);
+        });
+
+        // A deadlock that survived DB::transaction(attempts: 3) is a temporary
+        // condition, not a bug in the request: 503 + Retry-After, not a 500.
+        // It is still reported (logged) by the default handler.
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if (! $request->is('api/*') || ! (new ConcurrencyErrors)->is($e)) {
+                return null;
+            }
+
+            return response()->json(['message' => 'The server is busy. Please retry the request.'], 503)
+                ->header('Retry-After', '1');
         });
     })->create();

@@ -1,0 +1,12 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/products/1/stock"
+method: PUT
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+body:
+  type: json
+  content: '{"stock":40,"version":0}'
+order: 6000

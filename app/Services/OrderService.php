@@ -25,8 +25,9 @@ class OrderService
     {
         $lines = $this->mergeDuplicateLines($items);
 
-        // attempts: 3 → Laravel retries the whole closure if the DB reports a
-        // deadlock (it does not retry other exceptions).
+        // attempts: 3 → Laravel re-runs the whole closure if the DB reports a
+        // deadlock / serialization failure (other exceptions are not retried).
+        // If all 3 attempts deadlock, bootstrap/app.php renders a 503 + Retry-After.
         return DB::transaction(function () use ($user, $lines) {
             // Sorted by id so concurrent orders touch rows in the same order.
             $products = Product::whereIn('id', array_keys($lines))->orderBy('id')->get();
@@ -43,7 +44,7 @@ class OrderService
                 // can never go negative. 0 affected rows = not enough stock.
                 $updated = Product::whereKey($product->id)
                     ->where('stock', '>=', $quantity)
-                    ->decrement('stock', $quantity);
+                    ->decrement('stock', $quantity, ['version' => DB::raw('version + 1')]);
 
                 if ($updated === 0) {
                     // Throwing inside the closure rolls back everything so far.
@@ -111,7 +112,7 @@ class OrderService
             foreach ($items as $item) {
                 // Atomic increment; sorted by product_id to match place()'s
                 // lock order and avoid deadlocks with concurrent orders.
-                Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+                Product::whereKey($item->product_id)->increment('stock', $item->quantity, ['version' => DB::raw('version + 1')]);
             }
 
             $order->update([
