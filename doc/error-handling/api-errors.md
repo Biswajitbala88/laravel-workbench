@@ -1,4 +1,4 @@
-# API Error Handling — Interview Questions
+# API Error Handling — Questions
 
 **Code under discussion:** `withMiddleware()` and `withExceptions()` in [bootstrap/app.php](../../bootstrap/app.php)
 
@@ -6,7 +6,7 @@
 $middleware->redirectGuestsTo(fn (Request $r) => $r->is('api/*') ? null : route('login'));
 
 $exceptions->shouldRenderJsonWhen(fn (Request $r) => $r->is('api/*') || $r->expectsJson());
-$exceptions->render(function (NotFoundHttpException $e, Request $r) { /* {"success":false,"message":"Product not found."} */ });
+$exceptions->render(function (NotFoundHttpException $e, Request $r) { /* {"message":"Product not found."} */ });
 ```
 
 ---
@@ -30,7 +30,7 @@ $exceptions->render(function (NotFoundHttpException $e, Request $r) { /* {"succe
 
 ---
 
-### Q2. Why does a missing product show `{"success":false,"message":"Product not found."}` instead of Laravel's default?
+### Q2. Why does a missing product show `{"message":"Product not found."}` instead of Laravel's default?
 **Level:** 🟡 Mid
 
 **Strong answer:**
@@ -80,9 +80,9 @@ $exceptions->render(function (NotFoundHttpException $e, Request $r) { /* {"succe
 ---
 
 ### Q6. The frontend team says your API is inconsistent
-**Level:** 🔴 Senior · **Real issue in this repo**
+**Level:** 🔴 Senior · **✅ Fixed in this repo**
 
-**Interviewer:** "Look at the responses: register returns `{user, token}`, `me` returns `{user}`, products return `{data}`, 404 has `success`, 422 doesn't. What would you do?"
+**Interviewer:** "Look at the responses: register returns `{user, token}`, `me` returns `{user}`, products return `{data}`, 404 has `success`, 422 doesn't. What would you do?" *(This is how the API looked before the fix.)*
 
 **Strong answer:**
 - Agree it's inconsistent. It happens when each endpoint is written separately.
@@ -91,6 +91,13 @@ $exceptions->render(function (NotFoundHttpException $e, Request $r) { /* {"succe
   - **Errors:** pick one shape for every error (e.g. `{message, errors?, code?}`) and either drop `success` everywhere or add it everywhere. RFC 9457 (`application/problem+json`) is a standard option.
 - Roll it out under `/api/v2`, or change one endpoint at a time alongside the frontend, because it's a breaking change.
 - Write the contract down (OpenAPI) and test it.
+
+**How this repo fixed it:**
+- `UserResource` and `ProductResource` choose exactly which fields are exposed (no more dumping the model), with `JsonResource::withoutWrapping()` so controllers set the envelope explicitly.
+- Every success is `{message?, data}`. Login and register put the user and token under `data`. Lists use `ProductResource::collection($paginator)`, which gives `{data, links, meta}`.
+- Every error is `{message, errors?}`. `success` was removed from the 404 body, so no error response has it.
+- Tests use `assertJsonStructure` to pin the shapes down (`test_product_response_shape`, `test_user_can_register`).
+- **This was a breaking change for clients:** `token` moved to `data.token`, `me` returns `data` instead of `user`, and pagination `total` moved to `meta.total`. In a real team it would have gone out as `/api/v2`, or in step with the frontend release.
 
 **Red flags:** "The frontend should just handle it."
 

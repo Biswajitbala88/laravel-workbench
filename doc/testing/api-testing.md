@@ -1,4 +1,4 @@
-# API Testing — Interview Questions
+# API Testing — Questions
 
 **Code under discussion:** [AuthApiTest](../../tests/Feature/AuthApiTest.php), [ProductApiTest](../../tests/Feature/ProductApiTest.php), [ProductFactory](../../database/factories/ProductFactory.php), `phpunit.xml`
 
@@ -51,7 +51,8 @@
 
 **Strong answer:**
 - Each test makes only a few requests, and the cache-based limiter (array cache in testing) is **reset between tests**, so nothing ever reaches 6.
-- To test it: fire N requests in one test and assert the 7th returns 429 with a `Retry-After` header. Better still, test the **intended** behaviour: "4 failed logins don't block forgot-password". That test would have failed and exposed the shared-bucket design.
+- To test it: fire N requests in one test and assert the next one returns 429 with a `Retry-After` header. Better still, test the **intended** behaviour: "failed logins don't block forgot-password". That test would have failed and exposed the shared-bucket design.
+- That test now exists: `test_failed_logins_do_not_block_password_reset_or_other_accounts`.
 - Treat security behaviour (limits, authorization, 403s) as features that need tests, not as infrastructure.
 
 ---
@@ -60,9 +61,9 @@
 **Level:** 🔴 Senior
 
 **Strong answer (any good subset):**
-- **Authorization:** a non-admin gets 403 on writes (once roles exist).
-- **Rate limits:** see Q5.
-- **Contract tests:** `assertJsonStructure` on every endpoint, so response-shape changes are caught ([api-errors Q6](../error-handling/api-errors.md#q6-the-frontend-team-says-your-api-is-inconsistent)).
+- **Authorization:** a non-admin gets 403 on writes. ✅ Now covered.
+- **Rate limits:** see Q5. ✅ Now covered.
+- **Contract tests:** `assertJsonStructure` on every endpoint, so response-shape changes are caught (partly covered now) ([api-errors Q6](../error-handling/api-errors.md#q6-the-frontend-team-says-your-api-is-inconsistent)).
 - **Concurrency:** purchase or stock decrements under parallel requests (hard to unit test; use a DB-level test or load test).
 - **MySQL in CI** (Q2).
 - **Mutation testing** (Infection) or coverage checks on the validation rules. Do the tests fail if someone removes `min:0`?

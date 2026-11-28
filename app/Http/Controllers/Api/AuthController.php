@@ -7,10 +7,12 @@ use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
+use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -22,39 +24,33 @@ class AuthController extends Controller
     {
         $user = User::create($request->validated());
 
-        $token = $user->createToken('api')->plainTextToken;
-
-        return response()->json([
-            'message' => 'Registration successful.',
-            'user' => $user,
-            'token' => $token,
-            'token_type' => 'Bearer',
-        ], 201);
+        return $this->tokenResponse($user, 'api', 'Registration successful.', 201);
     }
 
     public function login(LoginRequest $request): JsonResponse
     {
+        // Always run exactly one bcrypt check, against a dummy hash when the email
+        // is unknown, so "no such user" and "wrong password" take the same time
+        // (no timing-based account enumeration).
+        $dummyHash = $this->dummyPasswordHash();
         $user = User::where('email', $request->email)->first();
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
+        $passwordMatches = Hash::check($request->password, $user?->password ?? $dummyHash);
+
+        if (! $user || ! $passwordMatches) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
         }
 
-        $token = $user->createToken($request->input('device_name', 'api'))->plainTextToken;
-
-        return response()->json([
-            'message' => 'Login successful.',
-            'user' => $user,
-            'token' => $token,
-            'token_type' => 'Bearer',
-        ]);
+        return $this->tokenResponse($user, $request->input('device_name', 'api'), 'Login successful.');
     }
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['user' => $request->user()]);
+        return response()->json([
+            'data' => new UserResource($request->user()),
+        ]);
     }
 
     public function logout(Request $request): JsonResponse
@@ -66,13 +62,15 @@ class AuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $status = Password::sendResetLink($request->only('email'));
+        $email = $request->validated('email');
 
-        if ($status === Password::RESET_THROTTLED) {
-            throw ValidationException::withMessages(['email' => [__($status)]]);
-        }
+        // Do the lookup, token write and email after the response is sent, so the
+        // response is identical in content and timing whether or not the email
+        // exists, or is inside the per-email resend window.
+        dispatch(function () use ($email) {
+            Password::sendResetLink(['email' => $email]);
+        })->afterResponse();
 
-        // Same response whether or not the email exists, to avoid user enumeration.
         return response()->json([
             'message' => 'If that email is registered, a password reset link has been sent.',
         ]);
@@ -100,5 +98,34 @@ class AuthController extends Controller
         }
 
         return response()->json(['message' => __($status)]);
+    }
+
+    /**
+     * A bcrypt hash of a random string, made with the current cost settings and
+     * cached, so comparing against it costs the same as a real password check.
+     */
+    private function dummyPasswordHash(): string
+    {
+        $key = 'auth:dummy-hash:'.md5(serialize(config('hashing')));
+
+        return Cache::rememberForever($key, fn () => Hash::make(Str::random(40)));
+    }
+
+    private function tokenResponse(User $user, string $deviceName, string $message, int $status = 200): JsonResponse
+    {
+        $minutes = config('sanctum.expiration');
+        $expiresAt = $minutes ? now()->addMinutes((int) $minutes) : null;
+
+        $token = $user->createToken($deviceName, ['*'], $expiresAt);
+
+        return response()->json([
+            'message' => $message,
+            'data' => [
+                'user' => new UserResource($user),
+                'token' => $token->plainTextToken,
+                'token_type' => 'Bearer',
+                'expires_at' => $expiresAt?->toIso8601String(),
+            ],
+        ], $status);
     }
 }

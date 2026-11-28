@@ -61,7 +61,7 @@
 ---
 
 ### Q5. The forgot-password message is identical. Is enumeration really solved?
-**Level:** 🔴 Senior · **Real issue in this repo**
+**Level:** 🔴 Senior · **✅ Fixed in this repo**
 
 **Interviewer:** "We return the same message whether or not the email exists. Can I still tell the difference?"
 
@@ -70,6 +70,10 @@
 2. **The throttle response:** a second request within 60 s returns **422 "Please wait before retrying."**, but only for emails that exist, because no throttle entry is created for unknown ones. Fix: return the same 200 message for the throttled case too, or keep a throttle entry for unknown emails as well.
 
 **Follow-up:** "Is queuing alone enough for timing?" → It removes the SMTP delay, but there's still DB work (a token insert and a bcrypt hash) that only happens for real users. To fully close it, return the response first and do all the work after it (`dispatch()->afterResponse()`).
+
+**How this repo fixed it:** `forgotPassword()` validates the email, then wraps the whole `Password::sendResetLink()` in `dispatch(fn () => ...)->afterResponse()`. The response is sent **before** the user lookup, token write or email. Every request gets the same 200 body with no difference in timing, and the resend window still works but silently. It needs no queue worker. Test: `test_forgot_password_response_is_identical_for_unknown_known_and_resend`.
+
+**Trade-off to discuss:** after-response work runs in the same PHP process, so there are no retries. A mail failure is logged, and the user simply never gets the email. A queued job with retries is more reliable (see Q8), but needs a worker running in every environment.
 
 **Red flags:** "Same JSON, so it's secure."
 
@@ -97,6 +101,6 @@
 **Level:** 🔴 Senior
 
 **Strong answer:**
-- Today it's synchronous: the mailer throws inside the request, so the user gets a **500** (while still being told nothing useful), and the token row was already written.
-- With a **queued** notification, the request succeeds, the job retries with backoff, and failed jobs go to `failed_jobs` for replay. That's more reliable *and* fixes the timing leak from Q5.
+- Before the fix it was synchronous: the mailer threw inside the request, so the user got a **500**. Now (after-response, Q5) the user always gets the 200, and the failure only shows in the logs. That's better for the user, but **silent**: you need log alerting on mail exceptions.
+- With a **queued** notification, the job retries with backoff and failed jobs go to `failed_jobs` for replay. That's the next step if delivery reliability matters more than having no worker to run.
 - Monitoring: alert on mail failures and a growing queue.

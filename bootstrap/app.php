@@ -38,9 +38,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 ? Str::headline(class_basename($previous->getModel())).' not found.'
                 : 'Resource not found.';
 
-            return response()->json([
-                'success' => false,
-                'message' => $message,
-            ], 404);
+            return response()->json(['message' => $message], 404);
         });
     })->create();

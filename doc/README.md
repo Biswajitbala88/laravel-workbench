@@ -24,20 +24,33 @@ Every question starts from something real in the code, so you can open the file 
 | API errors | [error-handling/api-errors.md](error-handling/api-errors.md) | 7 | Status semantics, exception rendering, debug leaks |
 | Testing | [testing/api-testing.md](testing/api-testing.md) | 6 | Feature tests, fakes, test isolation |
 
+## Response format (all endpoints)
+
+```jsonc
+// success
+{ "message": "Product created successfully.", "data": { ... } }
+// list
+{ "data": [ ... ], "links": { ... }, "meta": { "current_page": 1, "per_page": 15, "total": 42, ... } }
+// login / register
+{ "message": "...", "data": { "user": { ... }, "token": "1|...", "token_type": "Bearer", "expires_at": "2026-12-28T..." } }
+// any error
+{ "message": "Product not found.", "errors": { "field": ["..."] } }   // "errors" only on 422
+```
+
 ## How to use it
 
 - **As a candidate:** read only the *Interviewer* line and answer out loud first. Then compare with *Strong answer*, and practise the follow-ups.
 - **As an interviewer:** pick 2–3 questions per topic, mixing levels. The follow-ups separate mid from senior candidates more than the first question does.
 - **Hands-on round:** give the candidate this repo and ask them to fix one of the 🔴 "real issue in this repo" questions live.
 
-## Real issues in this repo that the questions refer to
+## Issues found and fixed in this repo
 
-These exist in the code today on purpose, as material for discussion. Each one is marked **Real issue in this repo** in the files.
+These were real weaknesses in this codebase. Each was found, then fixed, and the fix has a test. In the files they're marked **✅ Fixed in this repo**, with a "How this repo fixed it" note. In an interview, ask the question as if the bug were still there, then compare the candidate's fix with ours.
 
-1. Login responds faster for unknown emails, which leaks whether an email exists through timing ([login-logout.md Q6](auth/login-logout.md#q6-the-login-endpoint-leaks-which-emails-exist--without-saying-so)).
-2. The reset email is sent synchronously, so forgot-password has a timing leak too ([forgot-reset-password.md Q5](auth/forgot-reset-password.md#q5-the-forgot-password-message-is-identical--is-enumeration-really-solved)).
-3. All guest auth routes share one rate-limit bucket ([login-logout.md Q7](auth/login-logout.md#q7-design-brute-force-protection-for-login)).
-4. Sanctum tokens never expire ([login-logout.md Q5](auth/login-logout.md#q5-a-laptop-is-stolen--whats-the-blast-radius)).
-5. Any logged-in user can edit or delete any product ([product-crud.md Q2](products/product-crud.md#q2-a-customer-just-deleted-your-whole-catalogue)).
-6. `/api/products/1abc` returns product 1 on MySQL ([product-crud.md Q8](products/product-crud.md#q8-apiproducts1abc-returns-product-1--explain)).
-7. Response shapes differ between endpoints ([api-errors.md Q6](error-handling/api-errors.md#q6-the-frontend-team-says-your-api-is-inconsistent)).
+1. Login responded faster for unknown emails, which leaked whether an email exists through timing ([login-logout.md Q6](auth/login-logout.md#q6-the-login-endpoint-leaks-which-emails-exist--without-saying-so)).
+2. Forgot-password leaked whether an email exists, through timing and the 60 s resend response ([forgot-reset-password.md Q5](auth/forgot-reset-password.md#q5-the-forgot-password-message-is-identical--is-enumeration-really-solved)).
+3. All guest auth routes shared one rate-limit bucket ([login-logout.md Q7](auth/login-logout.md#q7-design-brute-force-protection-for-login)).
+4. Sanctum tokens never expired ([login-logout.md Q5](auth/login-logout.md#q5-a-laptop-is-stolen--whats-the-blast-radius)).
+5. Any logged-in user could edit or delete any product ([product-crud.md Q2](products/product-crud.md#q2-a-customer-just-deleted-your-whole-catalogue)).
+6. `/api/products/1abc` returned product 1 on MySQL ([product-crud.md Q8](products/product-crud.md#q8-apiproducts1abc-returns-product-1--explain)).
+7. Response shapes differed between endpoints ([api-errors.md Q6](error-handling/api-errors.md#q6-the-frontend-team-says-your-api-is-inconsistent)).

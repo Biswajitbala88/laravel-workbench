@@ -20,7 +20,7 @@ class ProductApiTest extends TestCase
         $this->getJson('/api/products?per_page=2')
             ->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('total', 4);
+            ->assertJsonPath('meta.total', 4);
 
         $this->getJson('/api/products?search=Widget')
             ->assertOk()
@@ -41,9 +41,9 @@ class ProductApiTest extends TestCase
     {
         $this->getJson('/api/products/999')
             ->assertNotFound()
-            ->assertExactJson(['success' => false, 'message' => 'Product not found.']);
+            ->assertExactJson(['message' => 'Product not found.']);
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->admin()->create());
         $this->putJson('/api/products/999', ['name' => 'X'])
             ->assertNotFound()
             ->assertJsonPath('message', 'Product not found.');
@@ -56,7 +56,7 @@ class ProductApiTest extends TestCase
     {
         $this->getJson('/api/does-not-exist')
             ->assertNotFound()
-            ->assertExactJson(['success' => false, 'message' => 'Resource not found.']);
+            ->assertExactJson(['message' => 'Resource not found.']);
     }
 
     public function test_guest_cannot_create_update_or_delete(): void
@@ -70,7 +70,7 @@ class ProductApiTest extends TestCase
 
     public function test_authenticated_user_can_create_product(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->admin()->create());
 
         $this->postJson('/api/products', [
             'name' => 'Laptop',
@@ -87,7 +87,7 @@ class ProductApiTest extends TestCase
 
     public function test_create_defaults_stock_to_zero(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->admin()->create());
 
         $this->postJson('/api/products', ['name' => 'Pen', 'price' => 2])
             ->assertCreated()
@@ -96,7 +96,7 @@ class ProductApiTest extends TestCase
 
     public function test_create_validates_input(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->admin()->create());
 
         $this->postJson('/api/products', ['price' => -5, 'stock' => -1])
             ->assertUnprocessable()
@@ -105,7 +105,7 @@ class ProductApiTest extends TestCase
 
     public function test_authenticated_user_can_partially_update_product(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['name' => 'Old', 'price' => 10]);
 
         $this->patchJson("/api/products/{$product->id}", ['price' => 15])
@@ -116,10 +116,43 @@ class ProductApiTest extends TestCase
 
     public function test_authenticated_user_can_delete_product(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create();
 
         $this->deleteJson("/api/products/{$product->id}")->assertOk();
         $this->assertDatabaseMissing('products', ['id' => $product->id]);
+    }
+
+    public function test_non_admin_cannot_create_update_or_delete(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $product = Product::factory()->create();
+
+        $this->postJson('/api/products', ['name' => 'X', 'price' => 1])->assertForbidden();
+        $this->putJson("/api/products/{$product->id}", ['name' => 'Y'])->assertForbidden();
+        $this->deleteJson("/api/products/{$product->id}")->assertForbidden();
+
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => $product->name]);
+    }
+
+    public function test_non_numeric_ids_do_not_resolve(): void
+    {
+        $product = Product::factory()->create();
+
+        $this->getJson("/api/products/{$product->id}abc")->assertNotFound();
+        $this->getJson('/api/products/abc')->assertNotFound();
+    }
+
+    public function test_product_response_shape(): void
+    {
+        $product = Product::factory()->create();
+
+        $this->getJson("/api/products/{$product->id}")
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['id', 'name', 'description', 'price', 'stock', 'created_at', 'updated_at']]);
+
+        $this->getJson('/api/products')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['id', 'name', 'price']], 'links', 'meta' => ['current_page', 'per_page', 'total']]);
     }
 }

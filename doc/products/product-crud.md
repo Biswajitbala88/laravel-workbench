@@ -1,11 +1,12 @@
-# Product CRUD — Interview Questions
+# Product CRUD — Questions
 
 **Code under discussion:** [ProductController](../../app/Http/Controllers/Api/ProductController.php), [StoreProductRequest](../../app/Http/Requests/Product/StoreProductRequest.php), [UpdateProductRequest](../../app/Http/Requests/Product/UpdateProductRequest.php), [Product model](../../app/Models/Product.php), [routes/api.php](../../routes/api.php)
 
 ```php
-Route::apiResource('products', ProductController::class)->only(['index', 'show']);
-Route::middleware('auth:sanctum')->group(function () {
-    Route::apiResource('products', ProductController::class)->except(['index', 'show']);
+$productId = ['product' => '[0-9]+'];
+Route::apiResource('products', ProductController::class)->only(['index', 'show'])->where($productId);
+Route::middleware('auth:sanctum')->group(function () use ($productId) {
+    Route::apiResource('products', ProductController::class)->except(['index', 'show'])->where($productId);
 });
 ```
 
@@ -23,12 +24,12 @@ Route::middleware('auth:sanctum')->group(function () {
 ---
 
 ### Q2. A customer just deleted your whole catalogue
-**Level:** 🟡 Mid → 🔴 Senior · **Real issue in this repo**
+**Level:** 🟡 Mid → 🔴 Senior · **✅ Fixed in this repo**
 
 **Interviewer:** "Any registered user can call `DELETE /api/products/5`. Walk me through fixing it properly."
 
 **Strong answer:**
-- **Authentication ≠ authorization.** `auth:sanctum` answers "who are you?", not "are you allowed?". Both FormRequests return `true` from `authorize()`.
+- **Authentication ≠ authorization.** `auth:sanctum` answers "who are you?", not "are you allowed?". Before the fix, both FormRequests returned `true` from `authorize()`.
 - Fix:
   1. Add a role (`is_admin` boolean, or a roles table / spatie-permission if roles will grow).
   2. Write a `ProductPolicy` (`create`, `update`, `delete`).
@@ -36,6 +37,15 @@ Route::middleware('auth:sanctum')->group(function () {
   4. The result is **403** (not 401) for logged-in users without permission.
 - Bonus: Sanctum token **abilities** (`createToken('admin', ['products:write'])`) limit what a *token* can do, which is useful for third-party integrations.
 - Add tests proving a non-admin gets 403.
+
+**How this repo fixed it:**
+- Migration `add_is_admin_to_users_table` (default `false`). It's **not** fillable, so nobody can register as an admin.
+- `App\Policies\ProductPolicy` (`create`/`update`/`delete` → `$user->is_admin`), found automatically by naming convention.
+- `StoreProductRequest` / `UpdateProductRequest` `authorize()` call `$this->user()->can(...)`, and `destroy()` calls `Gate::authorize('delete', $product)`.
+- `php artisan app:make-admin you@example.com` promotes a user. The seeder creates `admin@example.com` as an admin.
+- Test: `test_non_admin_cannot_create_update_or_delete`.
+
+**Bug found while fixing it (a good follow-up question):** the first version returned **500, not 403**. `User::factory()->create()` (and `User::create()` at registration) leaves `is_admin` **unset on the in-memory model**, even though the DB default is `false`, so the policy's `bool` return type got `null`. Fixed with `protected $attributes = ['is_admin' => false]` on the model. *Lesson: a DB default doesn't reach the model you already have in memory until it's reloaded.*
 
 **Follow-up:** "401 vs 403?" → 401: we don't know who you are. 403: we know who you are, and the answer is no.
 
@@ -102,7 +112,7 @@ Route::middleware('auth:sanctum')->group(function () {
 ---
 
 ### Q8. `/api/products/1abc` returns product 1. Explain
-**Level:** 🔴 Senior · **Real issue in this repo (MySQL)**
+**Level:** 🔴 Senior · **✅ Fixed in this repo (was MySQL-only)**
 
 **Interviewer:** "QA found that `GET /api/products/1abc` returns product 1. How?"
 
@@ -111,6 +121,8 @@ Route::middleware('auth:sanctum')->group(function () {
 - SQLite in the tests behaves differently, so **tests won't catch it**.
 - Impact: usually cosmetic, but it's a cache-key, logging and security smell (an "ID allowlist" check on the raw string could be bypassed).
 - Fix: constrain the route parameter with `Route::pattern('product', '[0-9]+')` in a service provider, or `->whereNumber('product')` on the routes. Non-numeric IDs then don't match any route and get a 404.
+
+**How this repo fixed it:** `->where(['product' => '[0-9]+'])` on both `apiResource` calls in `routes/api.php`. `/api/products/1abc` now returns `404 {"message":"Resource not found."}` (no route matched) instead of product 1. Test: `test_non_numeric_ids_do_not_resolve`. That test also passes on SQLite, because the route constraint applies before any query runs.
 
 **Red flags:** "That's impossible, it must be a caching issue."
 

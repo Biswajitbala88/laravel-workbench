@@ -2,6 +2,8 @@
 
 **Code under discussion:** [AuthController](../../app/Http/Controllers/Api/AuthController.php), [routes/api.php](../../routes/api.php), `config/sanctum.php`
 
+Login as originally written (the version the questions below pick apart; see Q6 and Q7 for the fixed code):
+
 ```php
 public function login(LoginRequest $request): JsonResponse
 {
@@ -75,24 +77,26 @@ public function login(LoginRequest $request): JsonResponse
 ---
 
 ### Q5. A laptop is stolen. What's the blast radius?
-**Level:** 🔴 Senior · **Real issue in this repo**
+**Level:** 🔴 Senior · **✅ Fixed in this repo**
 
 **Interviewer:** "A user's laptop with a stored token is stolen. How long can the thief use the API?"
 
 **Strong answer:**
-- `config/sanctum.php` has `'expiration' => null`, so **forever**, until the user logs out *from that device* (which they can't) or resets their password (which deletes all tokens).
+- Before the fix, `config/sanctum.php` had `'expiration' => null`, so **forever**, until the user logs out *from that device* (which they can't) or resets their password (which deletes all tokens).
 - Fixes, from easiest to most complete:
   1. Set `expiration` (e.g. 30 days) and schedule `sanctum:prune-expired`.
   2. Use `$token->expiresAt` for sliding or per-device expiry.
   3. Add a "devices" screen: list `tokens()` with their name and `last_used_at`, and let the user revoke one.
   4. For high-risk apps: short-lived access tokens plus rotating refresh tokens.
 
+**How this repo fixed it:** `'expiration' => env('SANCTUM_TOKEN_EXPIRATION', 60 * 24 * 30)` (30 days). Login and register pass the same `expiresAt` to `createToken()` and return `expires_at`, so clients know when to log in again. `routes/console.php` schedules `sanctum:prune-expired --hours=24` daily. Test: `test_tokens_expire`.
+
 **Follow-up:** "How does expiry affect the mobile UX?" → Users get logged out unexpectedly unless you refresh before expiry. That's why refresh tokens exist.
 
 ---
 
 ### Q6. The login endpoint leaks which emails exist, without saying so
-**Level:** 🔴 Senior · **Real issue in this repo**
+**Level:** 🔴 Senior · **✅ Fixed in this repo**
 
 **Interviewer:** "Both failures return the same message. Is there still a way to tell 'unknown email' from 'wrong password'?"
 
@@ -103,6 +107,10 @@ public function login(LoginRequest $request): JsonResponse
   2. **Do it by hand:** always run `Hash::check()`, against a dummy bcrypt hash when the user doesn't exist.
 - Knowing *why* `Auth::attempt()` / `validate()` uses a Timebox, and that this hand-written query doesn't, is the senior-level answer.
 
+**How this repo fixed it, and why the Timebox wasn't enough:** we first switched to `Auth::guard('web')->validate()` and **measured**: 233 ms for unknown emails vs 313 ms for real ones. The Timebox only guarantees a **200 ms minimum**, and bcrypt at `BCRYPT_ROUNDS=12` takes longer than that on its own, so the gap remained. The final fix always runs **exactly one** `Hash::check()`, against a cached dummy hash (made with the current hashing config) when the user doesn't exist. Measured afterwards: about 250 ms on both paths.
+
+> Senior takeaway: a timing defence that depends on a fixed time window breaks when hardware or cost settings change. Doing **equal work** on both paths doesn't. And measure it: don't assume the framework covers you.
+
 **Follow-up:** "Is it worth fixing, given register already leaks emails?"
 → A good candidate weighs it: register is rate-limited and visible to monitoring, while timing attacks are quiet. Many teams fix it because it's cheap. Either way, the reasoning matters more than the verdict.
 
@@ -111,9 +119,9 @@ public function login(LoginRequest $request): JsonResponse
 ---
 
 ### Q7. Design brute-force protection for login
-**Level:** 🔴 Senior · **Real issue in this repo**
+**Level:** 🔴 Senior · **✅ Fixed in this repo**
 
-**Interviewer:** "We have `throttle:6,1`. Is that enough?"
+**Interviewer:** "We have `throttle:6,1` on all the guest auth routes. Is that enough?"
 
 **Strong answer:**
 - `throttle:6,1` keys **per IP** (`sha1(domain|ip)`), and the key **doesn't include the route**. So register, login, forgot and reset all share **one bucket of 6 per minute**. A user who mistypes a password 4 times and then clicks "forgot password" twice is now locked out of both.
@@ -126,6 +134,8 @@ public function login(LoginRequest $request): JsonResponse
   ]);
   ```
   Then use `->middleware('throttle:login')`, with separate limiters for register and forgot.
+
+**How this repo fixed it:** `AppServiceProvider::configureRateLimiting()` defines three named limiters, each with its own key prefix so buckets never overlap: `login` and `password` (5/min per email+IP **and** 20/min per IP), and `register` (5/min per IP). Test: `test_failed_logins_do_not_block_password_reset_or_other_accounts` checks that the 6th wrong password for one account is throttled, another account from the same IP can still log in, and forgot-password still works.
 - Beyond that: back off exponentially or require a CAPTCHA after N failures, alert on many accounts failing from one IP, and offer 2FA.
 
 **Follow-up:** "Why not lock the account after 5 failures?" → Then anyone can lock **any** user out on purpose (a denial-of-service attack). Prefer delays or a CAPTCHA over hard lockouts.

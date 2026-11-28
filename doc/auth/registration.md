@@ -1,6 +1,8 @@
-# Registration — Interview Questions
+# Registration — Questions
 
 **Code under discussion:** [AuthController@register](../../app/Http/Controllers/Api/AuthController.php), [RegisterRequest](../../app/Http/Requests/Auth/RegisterRequest.php), [User model](../../app/Models/User.php)
+
+Register as originally written (today it returns `{message, data: {user, token, token_type, expires_at}}` through a shared `tokenResponse()` helper):
 
 ```php
 public function register(RegisterRequest $request): JsonResponse
@@ -19,8 +21,8 @@ public function register(RegisterRequest $request): JsonResponse
 **Interviewer:** "A POST hits `/api/auth/register`. Before your controller's first line runs, what has Laravel already done?"
 
 **Strong answer:**
-- The request goes through global middleware, then route middleware: `throttle:6,1` is checked first, and over the limit it returns a 429.
-- Laravel sees the `RegisterRequest` type-hint, builds the form request, runs `authorize()` (returns `true` here), then `rules()`.
+- The request goes through global middleware, then route middleware: the `throttle:register` limiter (5/min per IP) is checked first, and over the limit it returns a 429.
+- Laravel sees the `RegisterRequest` type-hint, builds the form request, runs `authorize()` (returns `true` here: anyone may register), then `rules()`.
 - If validation fails, it throws a `ValidationException`. Because the route is under `api/*`, this renders as **422 JSON**, and the controller **never runs**.
 - So the controller can assume `$request->validated()` holds clean data.
 
@@ -41,6 +43,7 @@ public function register(RegisterRequest $request): JsonResponse
   1. `validated()` returns only keys that have rules: `name`, `email`, `password`. Extra fields are dropped.
   2. The model's `#[Fillable(['name','email','password'])]` would block anything else anyway.
 - The danger is `$request->all()`, or someone later adding `is_admin` to `$fillable` "to make a seeder work".
+- This repo now **has** an `is_admin` column. It's deliberately **not** fillable, admins are promoted only with `php artisan app:make-admin` (which uses `forceFill`), and `test_register_cannot_self_assign_admin` proves that sending `is_admin: true` is ignored.
 
 **Follow-up:** "Which layer would you trust if you could keep only one?"
 → `validated()` / explicit field lists at the boundary. `$fillable` is a model-wide setting that changes for unrelated reasons. Having both is defence in depth.
@@ -73,7 +76,7 @@ public function register(RegisterRequest $request): JsonResponse
 
 **Strong answer:**
 - Correct: **registration leaks existence by design**. You can't let someone register a duplicate email without telling them something.
-- It's a trade-off, and it should be stated, not hidden. The current mitigation is rate limiting (`throttle:6,1`), which makes bulk checking slow.
+- It's a trade-off, and it should be stated, not hidden. The current mitigation is rate limiting (`throttle:register`, 5/min per IP), which makes bulk checking slow.
 - If enumeration really matters (e.g. a health or dating app): always respond with "Check your email to continue". Send a "you already have an account" email to existing users and a verification link to new ones. Then the UI never reveals anything.
 
 **Follow-up:** "What does that design cost?"
