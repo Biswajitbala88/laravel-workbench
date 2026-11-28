@@ -1,0 +1,8 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/reports/top-products?limit=10&days=30"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 1000

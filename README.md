@@ -28,11 +28,11 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 - [x] Middleware & Request Lifecycle
 
 ### Performance & Optimization
-- [ ] N+1 Query Problem
-- [ ] Eager Loading & Lazy Loading
-- [ ] Database Indexing
-- [ ] Query Optimization
-- [ ] Laravel Caching
+- [x] N+1 Query Problem
+- [x] Eager Loading & Lazy Loading
+- [x] Database Indexing
+- [x] Query Optimization
+- [x] Laravel Caching
 - [x] API Pagination
 
 ### Queues & Background Processing

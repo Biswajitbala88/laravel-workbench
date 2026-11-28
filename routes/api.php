@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductStockController;
+use App\Http\Controllers\Api\ReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
@@ -35,5 +36,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('orders', OrderController::class)->only(['index', 'show'])->where(['order' => '[0-9]+']);
     // Idempotency-Key header makes "place order" safe to retry after a timeout.
     Route::post('orders', [OrderController::class, 'store'])->middleware('idempotent')->name('orders.store');
+    Route::get('reports/top-products', [ReportController::class, 'topProducts'])->name('reports.top-products');
     Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
 });

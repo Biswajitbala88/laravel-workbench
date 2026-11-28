@@ -34,6 +34,11 @@ Every question starts from something real in the code, so you can open the file 
 | Service layer | [architecture/service-layer.md](architecture/service-layer.md) | 4 | Controller vs service boundaries, testing |
 | Events & listeners | [architecture/events-listeners.md](architecture/events-listeners.md) | 5 | After-commit dispatch, sync vs queued listeners |
 | Middleware & lifecycle | [architecture/middleware-lifecycle.md](architecture/middleware-lifecycle.md) | 5 | Request lifecycle, global vs group, Context |
+| N+1 queries | [performance/n-plus-one.md](performance/n-plus-one.md) | 4 | preventLazyLoading, query-count tests, resources |
+| Eager vs lazy loading | [performance/eager-lazy-loading.md](performance/eager-lazy-loading.md) | 3 | with/load/loadMissing, lazyById streaming |
+| Database indexing | [performance/database-indexing.md](performance/database-indexing.md) | 5 | Measured EXPLAIN on 200k rows, composite order, keyset |
+| Query optimization | [performance/query-optimization.md](performance/query-optimization.md) | 4 | Aggregate in SQL, process for slow endpoints |
+| Caching | [performance/caching.md](performance/caching.md) | 5 | Invalidation on every write path, flexible(), stampede |
 | API errors | [error-handling/api-errors.md](error-handling/api-errors.md) | 7 | Status semantics, exception rendering, debug leaks |
 | Testing | [testing/api-testing.md](testing/api-testing.md) | 6 | Feature tests, fakes, test isolation |
 
@@ -67,4 +72,5 @@ These were real weaknesses in this codebase. Each was found, then fixed, and the
 5. Any logged-in user could edit or delete any product ([product-crud.md Q2](products/product-crud.md#q2-a-customer-just-deleted-your-whole-catalogue)).
 6. `/api/products/1abc` returned product 1 on MySQL ([product-crud.md Q8](products/product-crud.md#q8-apiproducts1abc-returns-product-1--explain)).
 7. Response shapes differed between endpoints ([api-errors.md Q6](error-handling/api-errors.md#q6-the-frontend-team-says-your-api-is-inconsistent)).
+9. Cached products showed stale stock after orders, because query-builder writes skip observers ([caching.md Q1](performance/caching.md#q1-we-cached-products-a-customer-sees-5-in-stock-orders-3-and-the-page-still-says-5-what-did-you-miss)).
 8. A deadlock that survived all retries returned a 500 instead of a retry-able 503 ([deadlocks.md Q4](concurrency/deadlocks.md#q4-all-3-attempts-deadlocked-what-should-the-client-see)).
