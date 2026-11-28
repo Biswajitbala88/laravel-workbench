@@ -1,0 +1,8 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/orders/1"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 3000

@@ -11,7 +11,7 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 ## 🚀 Topics & Experiments
 
 ### Database & Concurrency
-- [ ] Database Transactions
+- [x] Database Transactions
 - [ ] Row-Level Locking (`lockForUpdate`)
 - [ ] Race Conditions
 - [ ] Deadlock Prevention & Handling
@@ -33,7 +33,7 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 - [ ] Database Indexing
 - [ ] Query Optimization
 - [ ] Laravel Caching
-- [ ] API Pagination
+- [x] API Pagination
 
 ### Queues & Background Processing
 - [ ] Laravel Queues
@@ -44,10 +44,10 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 
 ### API Development & Security
 - [ ] RESTful API Best Practices
-- [ ] Laravel Sanctum Authentication
-- [ ] API Rate Limiting
-- [ ] Request Validation
-- [ ] API Resource Transformation
+- [x] Laravel Sanctum Authentication
+- [x] API Rate Limiting
+- [x] Request Validation
+- [x] API Resource Transformation
 - [ ] Secure API Development
 
 ### Real-World Integrations
@@ -57,7 +57,7 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 - [ ] Webhook Handling
 
 ### Testing & Deployment
-- [ ] Feature Testing
+- [x] Feature Testing
 - [ ] Unit Testing
 - [ ] Database Testing
 - [ ] Laravel Deployment

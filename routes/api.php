@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,4 +24,8 @@ Route::apiResource('products', ProductController::class)->only(['index', 'show']
 
 Route::middleware('auth:sanctum')->group(function () use ($productId) {
     Route::apiResource('products', ProductController::class)->except(['index', 'show'])->where($productId);
+});
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::apiResource('orders', OrderController::class)->only(['index', 'store', 'show'])->where(['order' => '[0-9]+']);
 });
