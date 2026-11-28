@@ -1,151 +1,102 @@
-# Forgot & Reset Password — Situation-Based Q&A
+# Password Reset — Interview Questions
 
-**Endpoints:**
-- `POST /api/auth/forgot-password` (public, throttled 6/min)
-- `POST /api/auth/reset-password` (public, throttled 6/min)
-
-**Code:** [AuthController](../../app/Http/Controllers/Api/AuthController.php), reset link URL in [AppServiceProvider](../../app/Providers/AppServiceProvider.php)
-**Config:** `config/auth.php` → `passwords.users` (`expire: 60`, `throttle: 60`)
-
-## How the flow works
-
-1. The user submits their email to `forgot-password`.
-2. Laravel stores a **hashed** token in `password_reset_tokens` and emails a link:
-   `{FRONTEND_URL}/reset-password?token=...&email=...`
-3. The frontend page reads `token` and `email` from the URL and asks for a new password.
-4. The frontend posts `token`, `email`, `password` and `password_confirmation` to `reset-password`.
-5. The password is updated, the token is used up, and **all API tokens for the user are revoked**.
+**Code under discussion:** [AuthController](../../app/Http/Controllers/Api/AuthController.php) (`forgotPassword`, `resetPassword`), [AppServiceProvider](../../app/Providers/AppServiceProvider.php) (reset URL), `config/auth.php` → `passwords.users` (`expire: 60`, `throttle: 60`)
 
 ---
 
-### 1. A user says "I never received the reset email" (local development)
+### Q1. Design a password reset flow from scratch, then compare it with this one
+**Level:** 🟡 Mid → 🔴 Senior
 
-**Situation:** Testing on your machine, no email arrives.
+**Interviewer:** "Whiteboard a secure reset flow. Then tell me what Laravel does differently, if anything."
 
-**Question:** Where is it?
+**Strong answer — the properties that matter:**
+1. Token is **random and high-entropy** (Laravel: 64 hex characters from a secure random source).
+2. Token is **stored hashed**: Laravel stores a bcrypt hash in `password_reset_tokens`, so a DB leak doesn't hand over working links.
+3. Token is **bound to one email**, valid for **one use**, and **expires** (60 min here).
+4. **Only one active token** per user: a new request replaces the old one.
+5. Requests are **rate-limited** per email (one per 60 s) to stop email bombing.
+6. The response **doesn't reveal** whether the account exists.
+7. A successful reset **ends all existing sessions/tokens**. This code calls `$user->tokens()->delete()`, which is done explicitly because Laravel's broker doesn't revoke Sanctum tokens for you.
 
-**Answer:** `.env` has `MAIL_MAILER=log`, so emails are written to `storage/logs/laravel.log` and never actually sent. Get the token with:
-
-```bash
-grep -o 'reset-password?token=[a-f0-9]*' storage/logs/laravel.log | tail -1
-```
-
-On staging or production, set a real mailer (SMTP, SES, Mailgun, etc.) in `.env`.
-
----
-
-### 2. Someone requests a reset for an email that isn't registered
-
-**Situation:** `forgot-password` with `nobody@example.com`.
-
-**Question:** Does the API say "email not found"?
-
-**Answer:** No. It returns `200` with the same message as for a real account:
-
-```json
-{ "message": "If that email is registered, a password reset link has been sent." }
-```
-
-This is deliberate: it stops attackers from using this endpoint to find out which emails have accounts.
+**Follow-up:** "Why does the link carry the email as well as the token?" → The stored token is hashed with bcrypt, so it can't be looked up by token. The email finds the row, then `Hash::check` compares the tokens.
 
 ---
 
-### 3. The user clicks "Send reset link" twice in a row
+### Q2. Why do we revoke all API tokens on reset? Isn't that annoying?
+**Level:** 🟡 Mid
 
-**Situation:** Two requests for the same email within a few seconds.
+**Strong answer:**
+- The usual reason someone resets is "I think I've been compromised". If the attacker's stolen token survived the reset, the reset would be pointless.
+- Yes, every device gets logged out. That's the right default. A "keep this device logged in" option is a product decision, not a security default.
 
-**Question:** What happens to the second one?
-
-**Answer:** `422` with `"errors": {"email": ["Please wait before retrying."]}`. Laravel allows one reset email per address every **60 seconds** (`throttle: 60`). The frontend should disable the button for a minute after sending.
-
-**Follow-up:** Does a *new* email cancel the old link?
-Yes. Only one token is stored per email. A new request replaces the old one, so only the **latest** link works.
+**Red flags:** "Changing the password invalidates tokens automatically." With Sanctum it doesn't: tokens don't depend on the password hash.
 
 ---
 
-### 4. The user opens the reset link the next day
+### Q3. The reset link points to `localhost:8000/reset-password`, which 404s
+**Level:** 🟢 Junior → 🟡 Mid
 
-**Situation:** The link is 2 hours old.
+**Interviewer:** "QA says the email link is broken. The backend has no web pages. What's going on?"
 
-**Question:** Does it still work?
+**Strong answer:**
+- Laravel's `ResetPassword` notification links to a web route named `password.reset` by default. This app overrides that with `ResetPassword::createUrlUsing()` to point at `config('app.frontend_url')`, which falls back to `APP_URL` while `FRONTEND_URL` is unset.
+- So: set `FRONTEND_URL` per environment, and make sure the frontend has a `/reset-password` page that reads `token` and `email` from the URL and POSTs them to the API.
 
-**Answer:** No. Tokens expire after **60 minutes** (`expire: 60`). `reset-password` returns:
-
-```json
-{ "message": "This password reset token is invalid.", "errors": { "email": ["This password reset token is invalid."] } }
-```
-
-The frontend should offer a "send a new link" button when it sees this.
+**Follow-up:** "Any security concern with putting the token in a URL?"
+→ URLs end up in browser history, server logs and `Referer` headers. Mitigations: short expiry, single use, and having the frontend page move the token into memory and clean the URL with `history.replaceState`. Also set `Referrer-Policy: no-referrer` on that page.
 
 ---
 
-### 5. The user uses the same reset link twice
+### Q4. Host-header injection: could an attacker make us email *their* link?
+**Level:** 🔴 Senior
 
-**Situation:** The password is reset, then the user clicks the link again.
+**Interviewer:** "Some frameworks build reset links from the request's Host header. Is this app vulnerable?"
 
-**Question:** Can the token be reused?
+**Strong answer:**
+- The attack: send forgot-password for the victim with `Host: evil.com`. If the link is built from the request host, the victim gets a genuine email linking to `evil.com/reset?token=...`. One click and the attacker has the token.
+- Here the URL comes from **config** (`FRONTEND_URL` / `APP_URL`), not the request, so it isn't vulnerable. Any code that uses `url()` / `route()` for emails should also configure `TrustHosts` so a forged host is rejected.
 
-**Answer:** No. It is deleted after a successful reset, so the second try gets the same "token is invalid" `422`.
-
----
-
-### 6. The reset link points to a page that doesn't exist
-
-**Situation:** The email link opens `http://localhost:8000/reset-password?...` and shows a 404.
-
-**Question:** Why?
-
-**Answer:** This is an API-only backend, so there's no reset page in it. The link uses `FRONTEND_URL`, falling back to `APP_URL` when it isn't set, and `FRONTEND_URL` is not set in `.env` yet. Set it to your frontend app, which must have a `/reset-password` page:
-
-```env
-FRONTEND_URL=https://app.example.com
-```
+**Red flags:** Never having heard of it. (Missing it is OK for mid level; for senior it's expected.)
 
 ---
 
-### 7. After resetting, the user's mobile app suddenly asks them to log in again
+### Q5. The forgot-password message is identical. Is enumeration really solved?
+**Level:** 🔴 Senior · **Real issue in this repo**
 
-**Situation:** The user reset their password on the web, and the mobile app gets `401`.
+**Interviewer:** "We return the same message whether or not the email exists. Can I still tell the difference?"
 
-**Question:** Is that a bug?
+**Strong answer — there are two side channels:**
+1. **Timing:** `ResetPassword` is **not queued** (it doesn't implement `ShouldQueue`). For a real user, the request writes a token, bcrypt-hashes it and **sends email over SMTP during the request**, which can take hundreds of milliseconds. Unknown emails return almost instantly. Fix: queue the notification (a custom notification implementing `ShouldQueue`, or `sendPasswordResetNotification()` on `User` dispatching to a queue).
+2. **The throttle response:** a second request within 60 s returns **422 "Please wait before retrying."**, but only for emails that exist, because no throttle entry is created for unknown ones. Fix: return the same 200 message for the throttled case too, or keep a throttle entry for unknown emails as well.
 
-**Answer:** No, it's intended. A successful reset runs `$user->tokens()->delete()`, logging out **every device**. If someone else had stolen a token, the reset locks them out too. The user just logs in again with the new password.
+**Follow-up:** "Is queuing alone enough for timing?" → It removes the SMTP delay, but there's still DB work (a token insert and a bcrypt hash) that only happens for real users. To fully close it, return the response first and do all the work after it (`dispatch()->afterResponse()`).
 
----
-
-### 8. Someone tries to reset another user's password with their own token
-
-**Situation:** An attacker gets a valid token for `a@x.com` and submits it with `email = b@x.com`.
-
-**Question:** Does it work?
-
-**Answer:** No. The token is checked against the stored hash for **that specific email**. A token for one email is invalid for any other, and the result is a `422`.
+**Red flags:** "Same JSON, so it's secure."
 
 ---
 
-### 9. The new password is too short or doesn't match the confirmation
+### Q6. A user clicks the link after 2 hours, or for the second time
+**Level:** 🟢 Junior
 
-**Situation:** `password = "abc"`, or the two fields differ.
-
-**Question:** What is returned?
-
-**Answer:** `422` on `password`. The rules are the same as registration (`confirmed` + `Password::defaults()`, minimum 8 characters). The token is **not** used up, so the user can fix the password and submit again.
+**Strong answer:**
+- Both return **422 "This password reset token is invalid."**: the first because it's past `expire: 60` minutes, the second because the token row is deleted after a successful reset.
+- The UI should offer "send a new link". Bonus point: the error deliberately doesn't say *which* of the two happened.
 
 ---
 
-## curl
+### Q7. The reset fails validation (password too short). Is the token used up?
+**Level:** 🟡 Mid
 
-```bash
-# 1. Request link
-curl -X POST http://localhost:8000/api/auth/forgot-password \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -d '{"email":"john@example.com"}'
+**Strong answer:**
+- No. The FormRequest rejects it with a 422 **before** `Password::reset()` runs, so the token is still valid and the user can try again.
+- Edge case: if the token is wrong, Laravel doesn't delete the row. An attacker can't brute-force it anyway: 64 hex characters, a bcrypt check per attempt, and the route throttle.
 
-# 2. Grab token (local, MAIL_MAILER=log)
-grep -o 'reset-password?token=[a-f0-9]*' storage/logs/laravel.log | tail -1
+---
 
-# 3. Reset
-curl -X POST http://localhost:8000/api/auth/reset-password \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -d '{"token":"RESET_TOKEN","email":"john@example.com","password":"newpassword123","password_confirmation":"newpassword123"}'
-```
+### Q8. Email delivery is down for an hour. What happens to forgot-password?
+**Level:** 🔴 Senior
+
+**Strong answer:**
+- Today it's synchronous: the mailer throws inside the request, so the user gets a **500** (while still being told nothing useful), and the token row was already written.
+- With a **queued** notification, the request succeeds, the job retries with backoff, and failed jobs go to `failed_jobs` for replay. That's more reliable *and* fixes the timing leak from Q5.
+- Monitoring: alert on mail failures and a growing queue.

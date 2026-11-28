@@ -1,125 +1,159 @@
-# Login, Session & Logout — Situation-Based Q&A
+# Login, Tokens & Logout — Interview Questions
 
-**Endpoints:**
-- `POST /api/auth/login` (public, throttled 6/min)
-- `GET /api/auth/me` (Bearer token)
-- `POST /api/auth/logout` (Bearer token)
+**Code under discussion:** [AuthController](../../app/Http/Controllers/Api/AuthController.php), [routes/api.php](../../routes/api.php), `config/sanctum.php`
 
-**Code:** [AuthController](../../app/Http/Controllers/Api/AuthController.php), [LoginRequest](../../app/Http/Requests/Auth/LoginRequest.php)
-
----
-
-### 1. A user logs in with the correct password
-
-**Situation:** Valid email and password.
-
-**Question:** What does the client get, and how does it use it?
-
-**Answer:** `200` with `user` and `token`. Send the token on every protected request:
-
-```
-Authorization: Bearer 3|xYz...
+```php
+public function login(LoginRequest $request): JsonResponse
+{
+    $user = User::where('email', $request->email)->first();
+    if (! $user || ! Hash::check($request->password, $user->password)) {
+        throw ValidationException::withMessages(['email' => ['The provided credentials are incorrect.']]);
+    }
+    $token = $user->createToken($request->input('device_name', 'api'))->plainTextToken;
+    ...
+}
 ```
 
 ---
 
-### 2. A user types the wrong password
+### Q1. Sanctum token vs session cookie vs JWT: why did we pick this?
+**Level:** 🟡 Mid → 🔴 Senior
 
-**Situation:** The email exists but the password is wrong.
+**Interviewer:** "Defend Sanctum personal access tokens for this API. Why not JWT?"
 
-**Question:** What is returned? Does it say whether the email or the password was wrong?
+**Strong answer:**
+- **Sanctum tokens** are opaque random strings stored (hashed) in `personal_access_tokens`. Every request does a DB lookup. In return you get **instant revocation**: delete the row and the token is dead.
+- **JWT** is self-contained and signed, with no DB lookup. But you **can't revoke** one before it expires without adding a denylist, which brings back the DB lookup anyway.
+- **Session cookies** (Sanctum's SPA mode) are best for a first-party SPA on the same domain: httpOnly, nothing for JS to steal. But they need CSRF handling and don't suit mobile apps.
+- For a mobile plus third-party API with logout and password-reset revocation, Sanctum tokens are the simple, correct choice.
 
-**Answer:** `422` with `"errors": { "email": ["The provided credentials are incorrect."] }`.
-It returns the **same message** for "no such email" and "wrong password", so an attacker can't tell which emails are registered. The error sits on the `email` key so forms can show it in one place.
+**Follow-up:** "When would JWT actually win?" → Many services verifying tokens without a shared DB, at very high request rates. Even then, use short-lived access tokens plus refresh tokens.
 
----
-
-### 3. The same user logs in on a phone and a laptop
-
-**Situation:** The user logs in from two devices.
-
-**Question:** Does logging in on the laptop log out the phone?
-
-**Answer:** No. Every login creates a **new, separate token**, so both devices stay logged in. Pass `device_name` (e.g. `"iphone"`, `"chrome-laptop"`) so tokens can be told apart in the `personal_access_tokens` table. If you leave it out, it defaults to `"api"`.
+**Red flags:** "JWT is more secure." Not knowing that JWTs can't be revoked.
 
 ---
 
-### 4. The user logs out on the phone
+### Q2. The database gets leaked. Can the attacker use the tokens?
+**Level:** 🔴 Senior
 
-**Situation:** The phone calls `POST /api/auth/logout`.
+**Interviewer:** "Someone dumps `personal_access_tokens`. How bad is it?"
 
-**Question:** Is the laptop logged out too?
+**Strong answer:**
+- Sanctum stores **`hash('sha256', $token)`**, not the token itself. The client holds `id|plaintext`, and the server hashes the incoming plaintext and compares.
+- So a DB dump gives you hashes of 40-character random strings. You can't reverse them or brute-force them in practice. Unlike passwords, they are high-entropy, so a fast hash is fine here.
+- What *does* leak: user IDs, `last_used_at`, token names (device names), and abilities.
 
-**Answer:** No. Logout deletes **only the token used for that request** (`currentAccessToken()->delete()`). The laptop's token still works.
+**Follow-up:** "Then why is a fast hash fine for tokens but not for passwords?"
+→ Passwords are low-entropy and written by people, so attackers can guess them from a dictionary. Random 40-character tokens have nothing to guess from.
 
-**Follow-up:** How do we log the user out everywhere?
-Resetting the password does this already (all tokens are deleted). For a dedicated "log out all devices" button, add an endpoint that runs `$request->user()->tokens()->delete()`.
-
----
-
-### 5. The app reuses a token after logout
-
-**Situation:** The app keeps the old token and calls `/api/auth/me`.
-
-**Question:** What happens?
-
-**Answer:** `401` with `{"message":"Unauthenticated."}`. The app should catch any `401`, clear its stored token, and send the user to the login screen.
+**Red flags:** "Tokens are stored encrypted" or "in plain text".
 
 ---
 
-### 6. A user stays logged in for six months
+### Q3. The user logs out on their phone. Is their laptop logged out?
+**Level:** 🟢 Junior
 
-**Situation:** A token was created months ago and is still being used.
+**Interviewer:** "Explain exactly what `logout` deletes."
 
-**Question:** Do tokens expire?
+**Strong answer:**
+- `$request->user()->currentAccessToken()->delete()` deletes **only the token used for this request**. Each login creates its own token (named by `device_name`), so other devices stay logged in.
+- "Log out everywhere" would be `$request->user()->tokens()->delete()`. Password reset already does this.
 
-**Answer:** **Not at the moment.** `config/sanctum.php` has `'expiration' => null`, so tokens are valid until logout or password reset. To add expiry, set it in minutes, e.g. `'expiration' => 60 * 24 * 30` for 30 days. To remove expired rows from the database, schedule `php artisan sanctum:prune-expired`.
-
----
-
-### 7. Someone tries to guess passwords
-
-**Situation:** A script tries many passwords against one account.
-
-**Question:** What stops it?
-
-**Answer:** The `throttle:6,1` limit: 6 attempts per minute per IP, then `429`. The limit is shared with the other guest auth endpoints. This slows attacks but does not lock accounts, and an attacker with many IPs can get around it. For stronger protection, add a per-email limiter (e.g. `RateLimiter::for('login', ...)` keyed on email + IP).
+**Follow-up:** "What does the phone get on its next request with the old token?" → `401 Unauthenticated`. The client should clear its stored token and show the login screen.
 
 ---
 
-### 8. The frontend needs the logged-in user's details on page refresh
+### Q4. Where should the mobile app store the token? And the web SPA?
+**Level:** 🟡 Mid
 
-**Situation:** The SPA reloads and only has the token in storage.
+**Strong answer:**
+- **Mobile:** Keychain (iOS) or Keystore / EncryptedSharedPreferences (Android). Never plain prefs or logs.
+- **Web:** `localStorage` can be read by any injected script (XSS). For a first-party SPA, better to switch to Sanctum's **cookie/session mode** (httpOnly cookies plus CSRF). If you must keep a Bearer token in the browser, keep it in memory and keep it short-lived.
 
-**Question:** How does it get the user back?
-
-**Answer:** Call `GET /api/auth/me` with the token. It returns `{"user": {...}}`. A `401` means the token is no longer valid.
-
----
-
-### 9. The old `GET /api/user` endpoint stopped working
-
-**Situation:** An older client still calls `/api/user`.
-
-**Question:** Where did it go?
-
-**Answer:** It was replaced by `GET /api/auth/me`, which returns the user wrapped as `{"user": {...}}`. Update the client to the new URL.
+**Red flags:** "localStorage is fine, it's HTTPS." (HTTPS doesn't protect against XSS.)
 
 ---
 
-## curl
+### Q5. A laptop is stolen. What's the blast radius?
+**Level:** 🔴 Senior · **Real issue in this repo**
 
-```bash
-# Login
-curl -X POST http://localhost:8000/api/auth/login \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -d '{"email":"john@example.com","password":"password123","device_name":"postman"}'
+**Interviewer:** "A user's laptop with a stored token is stolen. How long can the thief use the API?"
 
-# Me
-curl http://localhost:8000/api/auth/me \
-  -H "Accept: application/json" -H "Authorization: Bearer YOUR_TOKEN"
+**Strong answer:**
+- `config/sanctum.php` has `'expiration' => null`, so **forever**, until the user logs out *from that device* (which they can't) or resets their password (which deletes all tokens).
+- Fixes, from easiest to most complete:
+  1. Set `expiration` (e.g. 30 days) and schedule `sanctum:prune-expired`.
+  2. Use `$token->expiresAt` for sliding or per-device expiry.
+  3. Add a "devices" screen: list `tokens()` with their name and `last_used_at`, and let the user revoke one.
+  4. For high-risk apps: short-lived access tokens plus rotating refresh tokens.
 
-# Logout
-curl -X POST http://localhost:8000/api/auth/logout \
-  -H "Accept: application/json" -H "Authorization: Bearer YOUR_TOKEN"
-```
+**Follow-up:** "How does expiry affect the mobile UX?" → Users get logged out unexpectedly unless you refresh before expiry. That's why refresh tokens exist.
+
+---
+
+### Q6. The login endpoint leaks which emails exist, without saying so
+**Level:** 🔴 Senior · **Real issue in this repo**
+
+**Interviewer:** "Both failures return the same message. Is there still a way to tell 'unknown email' from 'wrong password'?"
+
+**Strong answer:**
+- **Timing.** When the user doesn't exist, the `!$user ||` short-circuit means `Hash::check()` **never runs**. bcrypt takes about 50–100 ms on purpose, so unknown emails respond noticeably faster. That's measurable over the network across many requests.
+- Fix options:
+  1. **Use the framework.** `Auth::guard('web')->validate($request->only('email', 'password'))` checks credentials **without** logging in, and Laravel's `SessionGuard` wraps the check in `Illuminate\Support\Timebox`, so every call takes at least the same minimum time. Then load the user and create the token as before.
+  2. **Do it by hand:** always run `Hash::check()`, against a dummy bcrypt hash when the user doesn't exist.
+- Knowing *why* `Auth::attempt()` / `validate()` uses a Timebox, and that this hand-written query doesn't, is the senior-level answer.
+
+**Follow-up:** "Is it worth fixing, given register already leaks emails?"
+→ A good candidate weighs it: register is rate-limited and visible to monitoring, while timing attacks are quiet. Many teams fix it because it's cheap. Either way, the reasoning matters more than the verdict.
+
+**Red flags:** "Same message, so no leak."
+
+---
+
+### Q7. Design brute-force protection for login
+**Level:** 🔴 Senior · **Real issue in this repo**
+
+**Interviewer:** "We have `throttle:6,1`. Is that enough?"
+
+**Strong answer:**
+- `throttle:6,1` keys **per IP** (`sha1(domain|ip)`), and the key **doesn't include the route**. So register, login, forgot and reset all share **one bucket of 6 per minute**. A user who mistypes a password 4 times and then clicks "forgot password" twice is now locked out of both.
+- Per-IP alone also fails against botnets (many IPs, one account), and hurts NAT users (offices, mobile carriers: one IP, many people).
+- Better design, using named limiters in `AppServiceProvider`:
+  ```php
+  RateLimiter::for('login', fn (Request $r) => [
+      Limit::perMinute(5)->by(strtolower($r->email).'|'.$r->ip()),   // stops guessing one account
+      Limit::perMinute(30)->by($r->ip()),                             // stops one IP spraying
+  ]);
+  ```
+  Then use `->middleware('throttle:login')`, with separate limiters for register and forgot.
+- Beyond that: back off exponentially or require a CAPTCHA after N failures, alert on many accounts failing from one IP, and offer 2FA.
+
+**Follow-up:** "Why not lock the account after 5 failures?" → Then anyone can lock **any** user out on purpose (a denial-of-service attack). Prefer delays or a CAPTCHA over hard lockouts.
+
+---
+
+### Q8. `/api/auth/me` returns 401 for a valid token, but only in production
+**Level:** 🟡 Mid (debugging)
+
+**Interviewer:** "Works locally. In production behind Nginx, every protected call is 401. Where do you look?"
+
+**Strong answer:**
+- Is the `Authorization` header reaching PHP? Apache/FastCGI setups sometimes **strip it**. Check `$request->header('Authorization')` in a debug log, or the server config.
+- Are tokens being created in a different DB/connection than the one being read?
+- Is the token being sent with the `id|` prefix? Some clients only keep the part after the pipe.
+- Did a password reset or `tokens()->delete()` revoke it?
+- Is the client sending `Bearer` with the right spelling and spacing?
+
+**Red flags:** Starting by rewriting the auth code instead of checking the request.
+
+---
+
+### Q9. We changed `/api/user` to `/api/auth/me`. How do you roll that out?
+**Level:** 🟡 Mid → 🔴 Senior
+
+**Strong answer:**
+- Removing a route breaks old mobile app versions that users haven't updated (you can't force updates).
+- Keep the old route as an alias for a deprecation window. Return a `Deprecation` / `Sunset` header, track how much it's used, and remove it once traffic is near zero.
+- Longer term: version the API (`/api/v1`), and treat response shapes as a contract.
+
+**Red flags:** "Just tell the mobile team to update."

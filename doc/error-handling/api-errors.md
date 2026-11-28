@@ -1,116 +1,102 @@
-# API Errors — Situation-Based Q&A
+# API Error Handling — Interview Questions
 
-**Code:** `withExceptions()` in [bootstrap/app.php](../../bootstrap/app.php)
-
-## Status codes at a glance
-
-| Status | When | Body |
-|---|---|---|
-| 401 | Missing, invalid or revoked token | `{"message":"Unauthenticated."}` |
-| 404 | Missing record or unknown API URL | `{"success":false,"message":"Product not found."}` |
-| 405 | Wrong HTTP method for a URL | `{"message":"The PATCH method is not supported..."}` |
-| 422 | Validation failed / wrong credentials / bad reset token | `{"message":"...","errors":{"field":["..."]}}` |
-| 429 | Rate limit hit (guest auth routes share 6/min per IP) | `{"message":"Too Many Attempts."}` + `Retry-After` header |
-| 500 | Server error | Generic message when `APP_DEBUG=false` |
-
----
-
-### 1. A record isn't found
-
-**Situation:** `GET /api/products/999`.
-
-**Question:** What does the client get, and why not Laravel's default error?
-
-**Answer:**
-
-```json
-{ "success": false, "message": "Product not found." }
-```
-
-A custom handler for `NotFoundHttpException` on `api/*` builds the message from the model name. So a future `Order` model automatically returns "Order not found.", with no extra code. Laravel's default body (with `APP_DEBUG=true`) included the exception class, file paths and a full stack trace, which shouldn't be shown to clients.
-
----
-
-### 2. The client calls a URL that doesn't exist
-
-**Situation:** A typo: `GET /api/prodcts`.
-
-**Question:** What's returned?
-
-**Answer:** `404` `{"success": false, "message": "Resource not found."}`. Web routes (non-`/api`) still use Laravel's normal 404 page.
-
----
-
-### 3. The form needs field-level error messages
-
-**Situation:** The frontend wants to show errors under each input.
-
-**Question:** What shape are validation errors?
-
-**Answer:** Always `422` in Laravel's standard format. `errors` is keyed by field name, with a list of messages for each:
-
-```json
-{
-  "message": "The name field is required. (and 1 more error)",
-  "errors": {
-    "name": ["The name field is required."],
-    "price": ["The price field must be at least 0."]
-  }
-}
-```
-
-Loop over `errors` and show `errors[field][0]` under each input.
-
----
-
-### 4. How should the client decide what went wrong?
-
-**Situation:** A frontend dev asks whether they should read `message` or the status code.
-
-**Question:** What is the contract?
-
-**Answer:** **Use the HTTP status code** for the logic (401 → log in again, 404 → show "not found", 422 → show field errors, 429 → wait and retry). Use `message` only for display. Note that only 404 responses include `"success": false` today; other errors don't, so don't rely on `success`.
-
----
-
-### 5. A request without `Accept: application/json` hits a protected route
-
-**Situation:** A client calls `GET /api/auth/me` with no `Accept` header and no valid token.
-
-**Question:** Does it still get a proper 401?
-
-**Answer:** Yes: `401 {"message":"Unauthenticated."}`. This used to crash with `500 "Route [login] not defined."`. Laravel's auth middleware tried to redirect guests to a web `login` route, which this API-only app doesn't have. It's fixed in `bootstrap/app.php`, which tells the middleware not to redirect `api/*` requests:
+**Code under discussion:** `withMiddleware()` and `withExceptions()` in [bootstrap/app.php](../../bootstrap/app.php)
 
 ```php
-$middleware->redirectGuestsTo(
-    fn (Request $request) => $request->is('api/*') ? null : route('login'),
-);
-```
+$middleware->redirectGuestsTo(fn (Request $r) => $r->is('api/*') ? null : route('login'));
 
-Sending `Accept: application/json` is still good practice: it makes every response, including validation errors, predictable JSON.
+$exceptions->shouldRenderJsonWhen(fn (Request $r) => $r->is('api/*') || $r->expectsJson());
+$exceptions->render(function (NotFoundHttpException $e, Request $r) { /* {"success":false,"message":"Product not found."} */ });
+```
 
 ---
 
-### 6. Errors in staging show file paths and stack traces
+### Q1. 400, 401, 403, 404, 409, 422, 429: pick the right one
+**Level:** 🟢 Junior → 🟡 Mid
 
-**Situation:** A 500 error on staging shows the full exception.
+**Interviewer:** "For each situation, which status code?"
 
-**Question:** Why, and how do we stop it?
+| Situation | Answer | Why |
+|---|---|---|
+| Malformed JSON body | **400** | Request can't be parsed at all |
+| No token / expired token | **401** | We don't know who you are |
+| Logged in, but not an admin | **403** | We know who you are; the answer is no |
+| Product ID doesn't exist | **404** | |
+| Registering an email that already exists | **422** (Laravel) or **409** | Laravel treats it as validation. 409 Conflict is also defensible |
+| Out of stock at checkout | **409** or **422** | A conflict with the current state of the resource |
+| 7th login in a minute | **429** + `Retry-After` | |
 
-**Answer:** `APP_DEBUG=true` is set on that server. Debug mode is useful locally but leaks internal paths (and sometimes config values) to anyone. On staging and production, set:
-
-```env
-APP_DEBUG=false
-```
-
-Clients then get a generic `{"message":"Server Error."}`, and the details go to `storage/logs/laravel.log`.
+**Red flags:** Returning 200 with `"success": false` for errors. Using 500 for validation.
 
 ---
 
-### 7. The client sends PATCH to `/api/products`
+### Q2. Why does a missing product show `{"success":false,"message":"Product not found."}` instead of Laravel's default?
+**Level:** 🟡 Mid
 
-**Situation:** The client sends `PATCH /api/products` without an ID.
+**Strong answer:**
+- Route model binding throws `ModelNotFoundException`, which Laravel converts to `NotFoundHttpException` (keeping the original as `getPrevious()`).
+- The custom renderer reads the model name from the previous exception, so any future model automatically gets "Order not found." and similar.
+- With `APP_DEBUG=true`, the default body included the exception class, **server file paths** and a full **stack trace**. That's information disclosure.
 
-**Question:** What happens?
+**Follow-up:** "Why `NotFoundHttpException` and not `ModelNotFoundException` in the renderer?" → By the time renderers run, the framework has already converted it. Catching the HTTP exception also covers unknown routes ("Resource not found.").
 
-**Answer:** `405 Method Not Allowed`. Update and delete only exist on `/api/products/{id}`.
+---
+
+### Q3. Why did an unauthenticated request without `Accept: application/json` return a 500?
+**Level:** 🔴 Senior (debugging)
+
+**Interviewer:** "Before our fix, `curl /api/auth/me` with no headers gave `500 Route [login] not defined`. Explain it end to end."
+
+**Strong answer:**
+- The `auth:sanctum` middleware fails and builds an `AuthenticationException`. If the request **doesn't expect JSON**, it calculates a redirect target by calling `route('login')`.
+- This is an API-only app with no `login` route, so `route()` throws **while the exception is being built**. That's a new, unrelated error, and it becomes a 500.
+- `shouldRenderJsonWhen` didn't help, because it only affects *rendering*, and the crash happened before rendering.
+- Fix: `redirectGuestsTo()` returns `null` for `api/*`, so there's no redirect and the normal JSON 401 is rendered.
+
+**Follow-up:** "How would you have found this in production?" → 500s with `RouteNotFoundException` in logs or Sentry, coming only from clients that don't send `Accept`: webhooks, curl scripts, some HTTP libraries.
+
+---
+
+### Q4. `APP_DEBUG=true` on staging. Why does it matter if staging isn't public?
+**Level:** 🟡 Mid
+
+**Strong answer:**
+- Staging is usually reachable (from a VPN, by partners, or by accident), and it often has **real credentials** or a copy of production data.
+- Debug pages show file paths, SQL, environment variables and stack traces, a map for attackers. With debug off, clients get `{"message":"Server Error."}` and the details go to logs.
+- The 429 response in this app shows it: with debug on, even a rate-limit response includes the full stack trace.
+
+**Red flags:** "It's only staging."
+
+---
+
+### Q5. A 500 happens in production. What does the client see, and what do *you* see?
+**Level:** 🟡 Mid → 🔴 Senior
+
+**Strong answer:**
+- Client: a generic message, plus ideally a **request/correlation ID** they can send to support.
+- You: a structured log with the same ID, the user ID and the route, sent to Sentry/Bugsnag/Flare with alerting. Use `$exceptions->context()` to add the user and request ID to every log entry.
+- Not every exception needs reporting: `dontReport` / `throttle` noisy ones so real alerts aren't drowned out.
+
+---
+
+### Q6. The frontend team says your API is inconsistent
+**Level:** 🔴 Senior · **Real issue in this repo**
+
+**Interviewer:** "Look at the responses: register returns `{user, token}`, `me` returns `{user}`, products return `{data}`, 404 has `success`, 422 doesn't. What would you do?"
+
+**Strong answer:**
+- Agree it's inconsistent. It happens when each endpoint is written separately.
+- Standardise:
+  - **Success:** use **API Resources** (`ProductResource`, `UserResource`) for the `{data: ...}` envelope, control over which fields are exposed (instead of dumping the model), and `ProductResource::collection($paginator)` for consistent pagination `meta` and `links`.
+  - **Errors:** pick one shape for every error (e.g. `{message, errors?, code?}`) and either drop `success` everywhere or add it everywhere. RFC 9457 (`application/problem+json`) is a standard option.
+- Roll it out under `/api/v2`, or change one endpoint at a time alongside the frontend, because it's a breaking change.
+- Write the contract down (OpenAPI) and test it.
+
+**Red flags:** "The frontend should just handle it."
+
+---
+
+### Q7. A webhook provider sends `PATCH /api/products` and gets 405
+**Level:** 🟢 Junior
+
+**Strong answer:** `apiResource` only registers PATCH on `/api/products/{product}`. There's no update route for the whole collection, so Laravel returns **405 Method Not Allowed**, which correctly says the URL exists but not that method. The integration needs to include the ID.

@@ -1,170 +1,148 @@
-# Product CRUD — Situation-Based Q&A
+# Product CRUD — Interview Questions
 
-| Method | URL | Auth |
-|---|---|---|
-| GET | `/api/products` | Public |
-| GET | `/api/products/{id}` | Public |
-| POST | `/api/products` | Bearer token |
-| PUT / PATCH | `/api/products/{id}` | Bearer token |
-| DELETE | `/api/products/{id}` | Bearer token |
+**Code under discussion:** [ProductController](../../app/Http/Controllers/Api/ProductController.php), [StoreProductRequest](../../app/Http/Requests/Product/StoreProductRequest.php), [UpdateProductRequest](../../app/Http/Requests/Product/UpdateProductRequest.php), [Product model](../../app/Models/Product.php), [routes/api.php](../../routes/api.php)
 
-**Code:** [ProductController](../../app/Http/Controllers/Api/ProductController.php), [StoreProductRequest](../../app/Http/Requests/Product/StoreProductRequest.php), [UpdateProductRequest](../../app/Http/Requests/Product/UpdateProductRequest.php), [Product model](../../app/Models/Product.php)
-
-**Fields:** `name` (required, max 255), `description` (optional), `price` (required, 0 – 99,999,999.99), `stock` (optional integer ≥ 0, defaults to 0)
-
----
-
-### 1. A visitor browses the shop without logging in
-
-**Situation:** A guest opens the product listing.
-
-**Question:** Can they see products?
-
-**Answer:** Yes. `index` and `show` are public. Only create, update and delete need a token.
-
----
-
-### 2. A guest tries to add a product
-
-**Situation:** `POST /api/products` with no `Authorization` header.
-
-**Question:** What happens?
-
-**Answer:** `401` with `{"message":"Unauthenticated."}`. Nothing is saved.
-
----
-
-### 3. Any logged-in customer can delete products
-
-**Situation:** A normal registered user calls `DELETE /api/products/5` and it works.
-
-**Question:** Is that a bug?
-
-**Answer:** It's a **current limitation**, not a bug. Right now "logged in" is the only check: there are no roles or ownership. Before going live, restrict writes to admins. For example, add an `is_admin` column and a `ProductPolicy`, or a Gate checked in the request's `authorize()` method (which currently returns `true`).
-
----
-
-### 4. The shop has 5,000 products — does the list return all of them?
-
-**Situation:** The frontend calls `GET /api/products`.
-
-**Question:** How much data comes back?
-
-**Answer:** It's paginated: **15 per page** by default, newest first. Use `?page=2` and `?per_page=50`. `per_page` is capped between 1 and 100, so `?per_page=1000` returns 100. The response includes `total`, `last_page`, `next_page_url`, etc. for building pagination controls.
-
----
-
-### 5. A customer searches for "laptop"
-
-**Situation:** `GET /api/products?search=laptop`.
-
-**Question:** What does it match?
-
-**Answer:** Products whose **name** contains "laptop" (`LIKE %laptop%`). It's case-insensitive on MySQL with the default collation. It does **not** search `description`. `search` can be combined with `page` and `per_page`, and the pagination links keep the search term.
-
----
-
-### 6. The price comes back as a string
-
-**Situation:** You sent `"price": 999.5` and got back `"price": "999.50"`.
-
-**Question:** Why a string?
-
-**Answer:** The model casts `price` as `decimal:2`. Laravel returns decimals as strings so no precision is lost (floats can't represent money exactly). On the frontend, format it for display, or parse it only when you need to calculate. `stock` is cast to `integer`, so it comes back as a number.
-
----
-
-### 7. The admin only wants to change the price
-
-**Situation:** `PUT /api/products/1` with only `{"price": 899.99}`.
-
-**Question:** Will name and stock be wiped?
-
-**Answer:** No. Update rules use `sometimes`, so only the fields you send are validated and changed. `PUT` and `PATCH` behave the same. An empty body returns `200` and changes nothing.
-
-**Follow-up:** Can you clear the name by sending `"name": ""`?
-No. If `name` is sent, it must be a non-empty string, so you get a `422`. `description` *can* be cleared with `"description": null`.
-
----
-
-### 8. Someone sets stock to -5 or price to -10
-
-**Situation:** A buggy admin form sends negative numbers.
-
-**Question:** Are they saved?
-
-**Answer:** No. Both have `min:0`, so you get a `422` with errors on `price` and/or `stock`.
-
----
-
-### 9. The app requests a product that was deleted
-
-**Situation:** `GET /api/products/42`, but product 42 is gone, or the ID is just wrong (even `/api/products/abc`).
-
-**Question:** What does the client get?
-
-**Answer:** A clean `404`:
-
-```json
-{ "success": false, "message": "Product not found." }
+```php
+Route::apiResource('products', ProductController::class)->only(['index', 'show']);
+Route::middleware('auth:sanctum')->group(function () {
+    Route::apiResource('products', ProductController::class)->except(['index', 'show']);
+});
 ```
 
-The same response comes back for `PUT` and `DELETE` on a missing product. See [api-errors.md](../error-handling/api-errors.md).
+---
+
+### Q1. Why register the same resource twice?
+**Level:** 🟢 Junior
+
+**Interviewer:** "Explain these two `apiResource` lines. Could you do it in one?"
+
+**Strong answer:**
+- `apiResource` = index, store, show, update, destroy (no `create`/`edit` form routes). The first line makes reads public; the second puts writes behind `auth:sanctum`.
+- Alternatives: one `apiResource` plus `$this->middleware()` in the controller, or the controller's `HasMiddleware` interface with `except: ['index','show']`. All are fine; the route-file version shows the auth boundary in one place.
 
 ---
 
-### 10. The admin double-clicks "Delete"
+### Q2. A customer just deleted your whole catalogue
+**Level:** 🟡 Mid → 🔴 Senior · **Real issue in this repo**
 
-**Situation:** Two `DELETE /api/products/7` requests in a row.
+**Interviewer:** "Any registered user can call `DELETE /api/products/5`. Walk me through fixing it properly."
 
-**Question:** What do they return?
+**Strong answer:**
+- **Authentication ≠ authorization.** `auth:sanctum` answers "who are you?", not "are you allowed?". Both FormRequests return `true` from `authorize()`.
+- Fix:
+  1. Add a role (`is_admin` boolean, or a roles table / spatie-permission if roles will grow).
+  2. Write a `ProductPolicy` (`create`, `update`, `delete`).
+  3. Enforce it with `->can('update', 'product')` on routes, `Gate::authorize()` in the controller, or `$this->user()->can(...)` in the FormRequest's `authorize()`.
+  4. The result is **403** (not 401) for logged-in users without permission.
+- Bonus: Sanctum token **abilities** (`createToken('admin', ['products:write'])`) limit what a *token* can do, which is useful for third-party integrations.
+- Add tests proving a non-admin gets 403.
 
-**Answer:** The first gets `200` `{"message":"Product deleted successfully."}`. The second gets `404` "Product not found." because the row is already gone. Treat a `404` on delete as "already deleted".
+**Follow-up:** "401 vs 403?" → 401: we don't know who you are. 403: we know who you are, and the answer is no.
 
----
-
-### 11. A deleted product needs to be restored
-
-**Situation:** Someone deleted a product by mistake.
-
-**Question:** Can it be recovered?
-
-**Answer:** Not through the API. Deletes are **permanent** (no soft deletes). If you need an undo, add a `softDeletes()` column and the `SoftDeletes` trait to the model; then deleted rows are only hidden, and can be restored.
-
----
-
-### 12. Two customers buy the last item at the same time
-
-**Situation:** Stock is 1 and two purchase requests arrive together.
-
-**Question:** Does the API prevent overselling?
-
-**Answer:** There's no purchase logic yet (`PurchaseController` is empty), and `stock` is just a field that admins edit by hand. When you build purchasing, decrease stock **inside the database**, e.g. `Product::whereKey($id)->where('stock', '>', 0)->decrement('stock')`, and check the number of affected rows. Don't read the stock, subtract in PHP, and save it back: two requests doing that at once can both succeed.
+**Red flags:** Checking `if ($user->email === 'admin@...')` in the controller. Mixing up authentication and authorization.
 
 ---
 
-## curl
+### Q3. Why is price returned as `"999.50"`, a string?
+**Level:** 🟡 Mid
 
-```bash
-# List (public)
-curl "http://localhost:8000/api/products?per_page=15&search=laptop" -H "Accept: application/json"
+**Strong answer:**
+- `decimal(10,2)` column plus `decimal:2` cast. Laravel returns decimals as **strings** so no precision is lost on the way to JSON.
+- Never store money as a float: `0.1 + 0.2 !== 0.3`. Options: DECIMAL columns, or integers in minor units (`99950` paise/cents), which many payment systems prefer. Multi-currency needs a currency column and a library like `brick/money`.
+- The frontend should format it for display, not do arithmetic on JS floats.
 
-# Show (public)
-curl http://localhost:8000/api/products/1 -H "Accept: application/json"
+**Red flags:** "Just use float, it's two decimals."
 
-# Create
-curl -X POST http://localhost:8000/api/products \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{"name":"Laptop","description":"14 inch, 16GB RAM","price":999.99,"stock":10}'
+---
 
-# Update (partial)
-curl -X PUT http://localhost:8000/api/products/1 \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{"price":899.99,"stock":8}'
+### Q4. The products table grows to 2 million rows. What breaks first?
+**Level:** 🔴 Senior
 
-# Delete
-curl -X DELETE http://localhost:8000/api/products/1 \
-  -H "Accept: application/json" -H "Authorization: Bearer YOUR_TOKEN"
-```
+**Strong answer:**
+- **Search:** `where('name', 'like', "%{$search}%")`: the leading `%` means **no index can be used**, so every search is a full table scan. Options: a MySQL `FULLTEXT` index with `whereFullText()`, Laravel Scout with Meilisearch/Typesense/Algolia, or prefix-only search (`term%`), which can use an index.
+- **Pagination:** `paginate()` runs a `COUNT(*)` on every request, and `OFFSET 1,000,000` scans and throws away a million rows. Use `cursorPaginate()` (keyset pagination on `id`/`created_at`) for infinite scroll, or `simplePaginate()` to skip the count.
+- **Sorting:** `latest()` orders by `created_at`, which has no index. Add one, or order by `id`.
+- The `per_page` cap of 100 is already in place, so a client can't request every row at once.
+
+**Follow-up:** "Is the LIKE search SQL-injectable?" → No. `$search` is sent as a **bound parameter**. But `%` and `_` typed by the user act as wildcards, so searching for `%` matches everything. Escape them if that matters.
+
+---
+
+### Q5. PUT with only `{"price": 899}`: does it wipe the other fields?
+**Level:** 🟡 Mid
+
+**Strong answer:**
+- No. The update rules use `sometimes`, so only the fields sent are validated, and `validated()` contains only those, so `update()` changes only those.
+- Strictly by REST, **PUT** means "replace the whole thing" and **PATCH** means "partial update". This API treats both as PATCH. That's common and pragmatic, but it should be documented.
+- `"name": ""` → 422. `ConvertEmptyStringsToNull` turns it into `null`, which fails `required`. `"description": null` is allowed and clears it.
+
+---
+
+### Q6. A deleted product needs to come back, and old orders reference it
+**Level:** 🔴 Senior
+
+**Strong answer:**
+- `delete()` here is a **hard delete**. Once orders exist, that's either impossible (FK constraint error, so a 500) or destructive (orphaned order lines).
+- Options:
+  - **Soft deletes** (`SoftDeletes` trait plus a `deleted_at` column): hidden from queries, restorable, history kept. Route model binding automatically excludes soft-deleted rows, so you get a 404.
+  - An **is_active / archived** flag: clearer business meaning ("discontinued"), but every query must remember to filter on it.
+  - **Snapshot** the name and price onto order lines, so orders never depend on the current product row. You should do this anyway: prices change.
+
+**Red flags:** "Just use cascade delete."
+
+---
+
+### Q7. DELETE twice: the second returns 404. Is that correct?
+**Level:** 🟡 Mid
+
+**Strong answer:**
+- Idempotency is about **server state**, not identical responses. After either call the product is gone, so DELETE is idempotent.
+- The 404 on the second call is acceptable and common. Some APIs return 204 for both. Clients should treat a 404 on DELETE as "already deleted".
+
+---
+
+### Q8. `/api/products/1abc` returns product 1. Explain
+**Level:** 🔴 Senior · **Real issue in this repo (MySQL)**
+
+**Interviewer:** "QA found that `GET /api/products/1abc` returns product 1. How?"
+
+**Strong answer:**
+- Implicit route model binding runs `where('id', '1abc')`. **MySQL converts the string to a number** when comparing it with an integer column: `'1abc'` becomes `1`. (`SELECT '1abc' = 1` returns `1`.) `/api/products/abc` becomes `0`, so it 404s.
+- SQLite in the tests behaves differently, so **tests won't catch it**.
+- Impact: usually cosmetic, but it's a cache-key, logging and security smell (an "ID allowlist" check on the raw string could be bypassed).
+- Fix: constrain the route parameter with `Route::pattern('product', '[0-9]+')` in a service provider, or `->whereNumber('product')` on the routes. Non-numeric IDs then don't match any route and get a 404.
+
+**Red flags:** "That's impossible, it must be a caching issue."
+
+---
+
+### Q9. Two users buy the last item at the same time
+**Level:** 🔴 Senior
+
+**Interviewer:** "Stock is 1. You're building `PurchaseController`. Two requests arrive together. Write the stock decrement."
+
+**Strong answer:**
+- Wrong (a race condition): read stock, check `> 0`, subtract in PHP, `save()`. Both requests read 1, and both sell.
+- Right, as an atomic conditional update:
+  ```php
+  $affected = Product::whereKey($id)->where('stock', '>=', $qty)->decrement('stock', $qty);
+  if ($affected === 0) { /* out of stock → 409/422 */ }
+  ```
+- Or inside `DB::transaction()` with `lockForUpdate()` when several rows or steps must change together (stock, order, payment).
+- Also add a DB-level guard: `stock` is `UNSIGNED`, so going negative fails in MySQL strict mode.
+- Mention the bigger picture: reserve stock, then confirm on payment, and release on timeout.
+
+**Follow-up:** "Optimistic or pessimistic locking here?" → For a hot item with high contention, pessimistic locking or an atomic update. For low contention, optimistic locking with a version column and retries.
+
+---
+
+### Q10. We added columns with a new migration instead of editing the old one. Why?
+**Level:** 🟡 Mid
+
+**Interviewer:** "The original products migration only had `id` and timestamps. Why not just edit it?"
+
+**Strong answer:**
+- It had **already run**. Editing it does nothing on existing databases (they're recorded in the `migrations` table), and re-running it with `migrate:fresh` **wipes data**. Every environment must reach the same schema by moving forward.
+- Production concern: adding `NOT NULL` columns with no default to a table that already has rows. MySQL fills them with implicit defaults (`''`, `0`); Postgres **fails**. Safer: add the column as nullable, backfill it, then add the constraint. For huge tables, consider online schema-change tools (gh-ost / pt-osc), because ALTER can lock the table.
+
+**Red flags:** "Edit the migration and run `migrate:fresh` on prod."
