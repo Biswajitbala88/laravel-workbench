@@ -13,16 +13,20 @@ class Order extends Model
 
     public const STATUS_PLACED = 'placed';
 
+    public const STATUS_CANCELLED = 'cancelled';
+
     protected $fillable = [
         'user_id',
         'status',
         'total',
+        'cancelled_at',
     ];
 
     protected function casts(): array
     {
         return [
             'total' => 'decimal:2',
+            'cancelled_at' => 'datetime',
         ];
     }
 

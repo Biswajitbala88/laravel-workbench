@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\InsufficientStockException;
+use App\Exceptions\OrderNotCancellableException;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -73,6 +74,50 @@ class OrderService
             ]);
 
             $order->items()->createMany($orderItems);
+
+            return $order->load('items');
+        }, attempts: 3);
+    }
+
+    /**
+     * Cancel an order and put its stock back, exactly once.
+     *
+     * This is a read → decide → write sequence across several rows:
+     *   1. read the order's status
+     *   2. if it is still "placed", increment stock for every item
+     *   3. mark the order cancelled
+     *
+     * Without a lock, two concurrent cancel requests can both read "placed"
+     * in step 1 and both restock in step 2 (stock restored twice).
+     * lockForUpdate() turns the read into SELECT ... FOR UPDATE: the second
+     * request blocks on the order row until the first commits, then reads
+     * the NEW status ("cancelled") and stops.
+     */
+    public function cancel(User $user, int $orderId): Order
+    {
+        return DB::transaction(function () use ($user, $orderId) {
+            // Scoped to the user (others' orders → 404) and row-locked
+            // until this transaction commits or rolls back.
+            $order = $user->orders()->lockForUpdate()->findOrFail($orderId);
+
+            if ($order->status !== Order::STATUS_PLACED) {
+                throw new OrderNotCancellableException($order);
+            }
+
+            // Items belong to this order only, and nobody else can change
+            // them while we hold the order lock, so no lock is needed here.
+            $items = $order->items()->whereNotNull('product_id')->orderBy('product_id')->get();
+
+            foreach ($items as $item) {
+                // Atomic increment; sorted by product_id to match place()'s
+                // lock order and avoid deadlocks with concurrent orders.
+                Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+            }
+
+            $order->update([
+                'status' => Order::STATUS_CANCELLED,
+                'cancelled_at' => now(),
+            ]);
 
             return $order->load('items');
         }, attempts: 3);

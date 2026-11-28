@@ -28,4 +28,5 @@ Route::middleware('auth:sanctum')->group(function () use ($productId) {
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('orders', OrderController::class)->only(['index', 'store', 'show'])->where(['order' => '[0-9]+']);
+    Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->name('orders.cancel');
 });

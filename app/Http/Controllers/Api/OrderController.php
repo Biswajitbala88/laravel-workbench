@@ -34,6 +34,16 @@ class OrderController extends Controller
         ], 201);
     }
 
+    public function cancel(Request $request, int $order): JsonResponse
+    {
+        $order = $this->orders->cancel($request->user(), $order);
+
+        return response()->json([
+            'message' => 'Order cancelled successfully.',
+            'data' => new OrderResource($order),
+        ]);
+    }
+
     public function show(Request $request, int $order): JsonResponse
     {
         // Scoped to the current user: someone else's order is a 404, not a 403,

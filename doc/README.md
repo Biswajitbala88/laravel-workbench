@@ -22,6 +22,7 @@ Every question starts from something real in the code, so you can open the file 
 | Password reset | [auth/forgot-reset-password.md](auth/forgot-reset-password.md) | 8 | Reset flow design, token security, side channels |
 | Product CRUD | [products/product-crud.md](products/product-crud.md) | 10 | Authorization, money, pagination, race conditions, route binding |
 | Database transactions | [orders/database-transactions.md](orders/database-transactions.md) | 11 | Atomicity, rollback, deadlock retries, price snapshots, side effects |
+| Row-level locking | [orders/row-level-locking.md](orders/row-level-locking.md) | 9 | `FOR UPDATE`, lock scope, lock waits, atomic vs locked, MySQL proof |
 | API errors | [error-handling/api-errors.md](error-handling/api-errors.md) | 7 | Status semantics, exception rendering, debug leaks |
 | Testing | [testing/api-testing.md](testing/api-testing.md) | 6 | Feature tests, fakes, test isolation |
 

@@ -12,7 +12,7 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 
 ### Database & Concurrency
 - [x] Database Transactions
-- [ ] Row-Level Locking (`lockForUpdate`)
+- [x] Row-Level Locking (`lockForUpdate`)
 - [ ] Race Conditions
 - [ ] Deadlock Prevention & Handling
 - [ ] Optimistic vs Pessimistic Locking
