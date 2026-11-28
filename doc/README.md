@@ -1,6 +1,6 @@
 # Laravel API — Senior Interview Question Bank
 
-Situation-based interview questions built on **this codebase**: a Laravel 13 API with Sanctum token auth, password reset and product CRUD.
+Situation-based interview questions built on **this codebase**: a Laravel 13 API with Sanctum auth, products, orders, payments, webhooks, queues and caching.
 Every question starts from something real in the code, so you can open the file and point to the line during an interview.
 
 ## How each question is structured
@@ -28,6 +28,12 @@ Every question starts from something real in the code, so you can open the file 
 | Optimistic vs pessimistic | [concurrency/optimistic-vs-pessimistic-locking.md](concurrency/optimistic-vs-pessimistic-locking.md) | 5 | Version column, 409 vs lock, contention |
 | Deadlocks | [concurrency/deadlocks.md](concurrency/deadlocks.md) | 5 | Lock ordering, retries, 503 on exhaustion |
 | Idempotency | [concurrency/idempotency.md](concurrency/idempotency.md) | 5 | Idempotency-Key, unique-index claim, replay |
+| Service container & DI | [architecture/service-container.md](architecture/service-container.md) | 5 | Auto-wiring, bind/singleton/scoped, facades vs contracts |
+| Service providers | [architecture/service-providers.md](architecture/service-providers.md) | 4 | register vs boot, deferred providers (measured), manifests |
+| Repository pattern | [architecture/repository-pattern.md](architecture/repository-pattern.md) | 4 | When it pays off, caching decorator |
+| Service layer | [architecture/service-layer.md](architecture/service-layer.md) | 4 | Controller vs service boundaries, testing |
+| Events & listeners | [architecture/events-listeners.md](architecture/events-listeners.md) | 5 | After-commit dispatch, sync vs queued listeners |
+| Middleware & lifecycle | [architecture/middleware-lifecycle.md](architecture/middleware-lifecycle.md) | 5 | Request lifecycle, global vs group, Context |
 | API errors | [error-handling/api-errors.md](error-handling/api-errors.md) | 7 | Status semantics, exception rendering, debug leaks |
 | Testing | [testing/api-testing.md](testing/api-testing.md) | 6 | Feature tests, fakes, test isolation |
 

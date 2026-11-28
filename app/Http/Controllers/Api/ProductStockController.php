@@ -9,11 +9,15 @@ use App\Http\Requests\Product\AdjustStockRequest;
 use App\Http\Requests\Product\SetStockRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Services\ProductCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 class ProductStockController extends Controller
 {
+    // Query-builder updates skip the ProductObserver, so invalidate explicitly.
+    public function __construct(private readonly ProductCache $cache) {}
+
     /**
      * PUT /api/products/{product}/stock — OPTIMISTIC locking.
      *
@@ -33,6 +37,8 @@ class ProductStockController extends Controller
                 'version' => DB::raw('version + 1'),
                 'updated_at' => now(),
             ]);
+
+        $this->cache->forget($product->id);
 
         if ($updated === 0) {
             throw new StaleProductException($product->refresh(), $sentVersion);
@@ -69,6 +75,8 @@ class ProductStockController extends Controller
                 throw new InsufficientStockForAdjustmentException(-$delta, (int) $product->refresh()->stock);
             }
         }
+
+        $this->cache->forget($product->id);
 
         return response()->json([
             'message' => 'Stock adjusted successfully.',

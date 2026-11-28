@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Events\OrderCancelled;
+use App\Events\OrderPlaced;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\OrderNotCancellableException;
 use App\Models\Order;
@@ -75,8 +77,12 @@ class OrderService
             ]);
 
             $order->items()->createMany($orderItems);
+            $order->load('items');
 
-            return $order->load('items');
+            // Queued until COMMIT (ShouldDispatchAfterCommit); dropped on rollback.
+            OrderPlaced::dispatch($order);
+
+            return $order;
         }, attempts: 3);
     }
 
@@ -119,8 +125,11 @@ class OrderService
                 'status' => Order::STATUS_CANCELLED,
                 'cancelled_at' => now(),
             ]);
+            $order->load('items');
 
-            return $order->load('items');
+            OrderCancelled::dispatch($order);
+
+            return $order;
         }, attempts: 3);
     }
 

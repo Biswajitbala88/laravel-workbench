@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -36,6 +38,23 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->configureRateLimiting();
+        $this->configureModels();
+    }
+
+    /**
+     * N+1 guard: touching a relation that wasn't eager loaded throws in
+     * local/testing (so the test suite catches it) and is only logged in
+     * production (so a missed case degrades performance, not availability).
+     */
+    private function configureModels(): void
+    {
+        Model::preventLazyLoading();
+
+        if ($this->app->isProduction()) {
+            Model::handleLazyLoadingViolationUsing(function (Model $model, string $relation) {
+                Log::warning('Lazy loading violation', ['model' => $model::class, 'relation' => $relation]);
+            });
+        }
     }
 
     /**

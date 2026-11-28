@@ -20,12 +20,12 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 - [x] Idempotency & Duplicate Request Prevention
 
 ### Laravel Architecture
-- [ ] Service Container & Dependency Injection
-- [ ] Service Providers
-- [ ] Repository Pattern
-- [ ] Service Layer Pattern
-- [ ] Events & Listeners
-- [ ] Middleware & Request Lifecycle
+- [x] Service Container & Dependency Injection
+- [x] Service Providers
+- [x] Repository Pattern
+- [x] Service Layer Pattern
+- [x] Events & Listeners
+- [x] Middleware & Request Lifecycle
 
 ### Performance & Optimization
 - [ ] N+1 Query Problem

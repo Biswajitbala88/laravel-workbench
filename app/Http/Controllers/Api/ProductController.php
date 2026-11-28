@@ -7,6 +7,7 @@ use App\Http\Requests\Product\StoreProductRequest;
 use App\Http\Requests\Product\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Repositories\Contracts\ProductRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -14,17 +15,18 @@ use Illuminate\Support\Facades\Gate;
 
 class ProductController extends Controller
 {
+    // Constructor injection: the container builds the controller and passes
+    // whatever ProductRepository is bound (cached Eloquent repo by default).
+    public function __construct(private readonly ProductRepository $products) {}
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $perPage = min(max((int) $request->query('per_page', 15), 1), 100);
+        $search = $request->query('search');
 
-        $products = Product::query()
-            ->when($request->query('search'), fn ($q, $search) => $q->where('name', 'like', "%{$search}%"))
-            ->latest()
-            ->paginate($perPage)
-            ->withQueryString();
-
-        return ProductResource::collection($products);
+        return ProductResource::collection(
+            $this->products->paginate(is_string($search) ? $search : null, $perPage)
+        );
     }
 
     public function store(StoreProductRequest $request): JsonResponse
@@ -37,10 +39,11 @@ class ProductController extends Controller
         ], 201);
     }
 
-    public function show(Product $product): JsonResponse
+    // int, not Product: no route-model binding, so the read can come from the cache.
+    public function show(int $product): JsonResponse
     {
         return response()->json([
-            'data' => new ProductResource($product),
+            'data' => new ProductResource($this->products->findOrFail($product)),
         ]);
     }
 

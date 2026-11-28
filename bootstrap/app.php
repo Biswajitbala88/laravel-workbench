@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureIdempotency;
+use App\Http\Middleware\SecurityHeaders;
 use App\Support\ConcurrencyErrors;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -23,6 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(
             fn (Request $request) => $request->is('api/*') ? null : route('login'),
         );
+
+        // Global: runs before routing, so even 404s get an X-Request-Id.
+        $middleware->prepend(AssignRequestId::class);
+        $middleware->api(append: [SecurityHeaders::class]);
 
         $middleware->alias([
             'idempotent' => EnsureIdempotency::class,
