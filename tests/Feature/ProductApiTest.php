@@ -43,7 +43,7 @@ class ProductApiTest extends TestCase
             ->assertNotFound()
             ->assertExactJson(['message' => 'Product not found.']);
 
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
         $this->putJson('/api/products/999', ['name' => 'X'])
             ->assertNotFound()
             ->assertJsonPath('message', 'Product not found.');
@@ -70,7 +70,7 @@ class ProductApiTest extends TestCase
 
     public function test_authenticated_user_can_create_product(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
 
         $this->postJson('/api/products', [
             'name' => 'Laptop',
@@ -85,9 +85,74 @@ class ProductApiTest extends TestCase
         $this->assertDatabaseHas('products', ['name' => 'Laptop', 'stock' => 10]);
     }
 
+    public function test_create_returns_the_new_resource_location(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
+
+        $response = $this->postJson('/api/products', ['name' => 'Pen', 'price' => 2])->assertCreated();
+
+        $response->assertHeader('Location', route('products.show', $response->json('data.id')));
+    }
+
+    public function test_products_can_be_sorted_and_filtered(): void
+    {
+        Product::factory()->create(['name' => 'Cheap', 'price' => '5.00', 'stock' => 3]);
+        Product::factory()->create(['name' => 'Mid', 'price' => '20.00', 'stock' => 0]);
+        Product::factory()->create(['name' => 'Pricey', 'price' => '90.00', 'stock' => 1]);
+
+        $this->getJson('/api/products?sort=price')
+            ->assertOk()
+            ->assertJsonPath('data.*.name', ['Cheap', 'Mid', 'Pricey']);
+
+        $this->getJson('/api/products?sort=-price')
+            ->assertJsonPath('data.*.name', ['Pricey', 'Mid', 'Cheap']);
+
+        $this->getJson('/api/products?min_price=10&max_price=50')
+            ->assertJsonPath('data.*.name', ['Mid']);
+
+        $this->getJson('/api/products?in_stock=1&sort=name')
+            ->assertJsonPath('data.*.name', ['Cheap', 'Pricey']);
+    }
+
+    public function test_pagination_links_keep_the_filters(): void
+    {
+        Product::factory()->count(3)->create();
+
+        $next = $this->getJson('/api/products?sort=price&per_page=2')->json('links.next');
+
+        $this->assertStringContainsString('sort=price', $next);
+    }
+
+    public function test_unknown_sort_and_malformed_filters_are_rejected(): void
+    {
+        $this->getJson('/api/products?sort=password')->assertUnprocessable()->assertJsonValidationErrors('sort');
+        $this->getJson('/api/products?sort=price;drop table products')->assertUnprocessable()->assertJsonValidationErrors('sort');
+        $this->getJson('/api/products?min_price=abc')->assertUnprocessable()->assertJsonValidationErrors('min_price');
+        $this->getJson('/api/products?in_stock=maybe')->assertUnprocessable()->assertJsonValidationErrors('in_stock');
+        $this->getJson('/api/products?search[]=x')->assertUnprocessable()->assertJsonValidationErrors('search');
+    }
+
+    public function test_product_show_supports_conditional_get_with_etag(): void
+    {
+        $product = Product::factory()->create();
+
+        $etag = $this->getJson("/api/products/{$product->id}")->assertOk()->headers->get('ETag');
+        $this->assertNotEmpty($etag);
+
+        $this->getJson("/api/products/{$product->id}", ['If-None-Match' => $etag])
+            ->assertStatus(304)
+            ->assertNoContent(304);
+
+        $product->update(['name' => 'Renamed']);
+
+        $this->getJson("/api/products/{$product->id}", ['If-None-Match' => $etag])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Renamed');
+    }
+
     public function test_create_defaults_stock_to_zero(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
 
         $this->postJson('/api/products', ['name' => 'Pen', 'price' => 2])
             ->assertCreated()
@@ -96,7 +161,7 @@ class ProductApiTest extends TestCase
 
     public function test_create_validates_input(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
 
         $this->postJson('/api/products', ['price' => -5, 'stock' => -1])
             ->assertUnprocessable()
@@ -105,7 +170,7 @@ class ProductApiTest extends TestCase
 
     public function test_authenticated_user_can_partially_update_product(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
         $product = Product::factory()->create(['name' => 'Old', 'price' => 10]);
 
         $this->patchJson("/api/products/{$product->id}", ['price' => 15])
@@ -116,7 +181,7 @@ class ProductApiTest extends TestCase
 
     public function test_authenticated_user_can_delete_product(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
         $product = Product::factory()->create();
 
         $this->deleteJson("/api/products/{$product->id}")->assertOk();
@@ -125,7 +190,7 @@ class ProductApiTest extends TestCase
 
     public function test_non_admin_cannot_create_update_or_delete(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create();
 
         $this->postJson('/api/products', ['name' => 'X', 'price' => 1])->assertForbidden();

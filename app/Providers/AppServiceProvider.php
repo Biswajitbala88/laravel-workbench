@@ -43,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureModels();
 
         Gate::define('view-reports', fn (User $user) => $user->is_admin);
+        Gate::define('manage-queues', fn (User $user) => $user->is_admin);
     }
 
     /**

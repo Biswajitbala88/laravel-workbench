@@ -19,11 +19,11 @@ class CachedProductRepository implements ProductRepository
         private readonly ProductCache $cache,
     ) {}
 
-    // Lists are not cached: search + page + per_page make the key space huge
+    // Lists are not cached: filters + sort + page + per_page make the key space huge
     // and every write would have to invalidate all of it.
-    public function paginate(?string $search, int $perPage): LengthAwarePaginator
+    public function paginate(array $filters, int $perPage): LengthAwarePaginator
     {
-        return $this->inner->paginate($search, $perPage);
+        return $this->inner->paginate($filters, $perPage);
     }
 
     public function findOrFail(int $id): Product

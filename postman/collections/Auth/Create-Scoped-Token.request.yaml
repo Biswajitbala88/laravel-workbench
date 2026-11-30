@@ -1,0 +1,12 @@
+$kind: http-request
+description: "abilities: products:write, orders:read, orders:write, reports:read, queues:manage. The token is shown once."
+url: "{{base-url}}/api/auth/tokens"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+body:
+  type: json
+  content: "{\"name\":\"reporting script\",\"abilities\":[\"orders:read\",\"reports:read\"],\"expires_in_days\":30}"
+order: 8000

@@ -1,0 +1,8 @@
+$kind: http-request
+description: ""
+url: "{{base-url}}/api/admin/failed-jobs/00000000-0000-0000-0000-000000000000"
+method: DELETE
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 3000

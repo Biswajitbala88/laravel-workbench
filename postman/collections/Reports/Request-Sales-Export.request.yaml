@@ -1,0 +1,12 @@
+$kind: http-request
+description: "Admin. 202 + Location; a queued job builds the CSV."
+url: "{{base-url}}/api/reports/sales-exports"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+body:
+  type: json
+  content: "{\"days\":30}"
+order: 2000

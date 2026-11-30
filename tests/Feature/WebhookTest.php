@@ -36,7 +36,7 @@ class WebhookTest extends TestCase
     /** @return array{0: Order, 1: Payment} */
     private function pendingPayment(): array
     {
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $product = Product::factory()->create(['stock' => 10, 'price' => 10]);
         $orderId = $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->json('data.id');
         $this->postJson("/api/orders/{$orderId}/pay")->assertCreated();

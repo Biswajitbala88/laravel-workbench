@@ -1,0 +1,7 @@
+$kind: http-request
+description: "sort: name|-name|price|-price|created_at|-created_at. Unknown values are a 422."
+url: "{{base-url}}/api/products?sort=-price&min_price=10&max_price=500&in_stock=1&per_page=15"
+method: GET
+headers:
+  Accept: application/json
+order: 1500

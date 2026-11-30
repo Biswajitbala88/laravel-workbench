@@ -1,0 +1,8 @@
+$kind: http-request
+description: "Cancels chunks not yet run; imported rows are kept. 409 if already finished."
+url: "{{base-url}}/api/products/imports/1"
+method: DELETE
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 9200

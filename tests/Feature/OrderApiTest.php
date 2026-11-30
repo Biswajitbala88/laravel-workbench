@@ -18,7 +18,7 @@ class OrderApiTest extends TestCase
     public function test_user_can_place_an_order(): void
     {
         $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $laptop = Product::factory()->create(['name' => 'Laptop', 'price' => '999.99', 'stock' => 5]);
         $mouse = Product::factory()->create(['name' => 'Mouse', 'price' => '0.10', 'stock' => 10]);
 
@@ -40,7 +40,7 @@ class OrderApiTest extends TestCase
 
     public function test_out_of_stock_rolls_back_the_whole_order(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $inStock = Product::factory()->create(['stock' => 5]);
         $lowStock = Product::factory()->create(['name' => 'Rare Item', 'stock' => 1]);
 
@@ -59,7 +59,7 @@ class OrderApiTest extends TestCase
 
     public function test_failure_after_writes_rolls_back_stock_and_order(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 5]);
 
         // Simulate a crash after stock was decremented and the order row inserted.
@@ -79,7 +79,7 @@ class OrderApiTest extends TestCase
 
     public function test_duplicate_lines_are_merged_and_checked_together(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 4]);
 
         // 3 + 2 = 5 > 4: must fail even though each line alone would fit.
@@ -98,7 +98,7 @@ class OrderApiTest extends TestCase
 
     public function test_stock_can_reach_exactly_zero_but_never_below(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 2]);
 
         $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 2]]])->assertCreated();
@@ -110,7 +110,7 @@ class OrderApiTest extends TestCase
     public function test_order_keeps_price_snapshot_when_product_changes_or_is_deleted(): void
     {
         $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $product = Product::factory()->create(['name' => 'Old Name', 'price' => '10.00', 'stock' => 5]);
 
         $orderId = $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])
@@ -133,7 +133,7 @@ class OrderApiTest extends TestCase
 
     public function test_validation(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
 
         $this->postJson('/api/orders', [])->assertUnprocessable()->assertJsonValidationErrors('items');
 
@@ -154,23 +154,23 @@ class OrderApiTest extends TestCase
         $bob = User::factory()->create();
         $product = Product::factory()->create(['stock' => 10]);
 
-        Sanctum::actingAs($alice);
+        Sanctum::actingAs($alice, ['*']);
         $aliceOrder = $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->json('data.id');
 
-        Sanctum::actingAs($bob);
+        Sanctum::actingAs($bob, ['*']);
         $this->getJson('/api/orders')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson("/api/orders/{$aliceOrder}")
             ->assertNotFound()
             ->assertExactJson(['message' => 'Order not found.']);
 
-        Sanctum::actingAs($alice);
+        Sanctum::actingAs($alice, ['*']);
         $this->getJson('/api/orders')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('meta.total', 1);
     }
 
     public function test_listing_orders_does_not_run_a_query_per_order(): void
     {
         $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $product = Product::factory()->create(['stock' => 100]);
         for ($i = 0; $i < 5; $i++) {
             $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]]);

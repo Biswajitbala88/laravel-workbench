@@ -13,7 +13,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 interface ProductRepository
 {
-    public function paginate(?string $search, int $perPage): LengthAwarePaginator;
+    /**
+     * @param  array{search?: string|null, sort?: string, min_price?: numeric-string|float|int, max_price?: numeric-string|float|int, in_stock?: bool}  $filters
+     */
+    public function paginate(array $filters, int $perPage): LengthAwarePaginator;
 
     /** @throws ModelNotFoundException */
     public function findOrFail(int $id): Product;

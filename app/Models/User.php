@@ -47,6 +47,16 @@ class User extends Authenticatable
         return $this->hasMany(Order::class);
     }
 
+    public function salesExports(): HasMany
+    {
+        return $this->hasMany(SalesExport::class);
+    }
+
+    public function productImports(): HasMany
+    {
+        return $this->hasMany(ProductImport::class);
+    }
+
     /** Where the SmsChannel sends texts (null = this user gets no SMS). */
     public function routeNotificationForSms(): ?string
     {

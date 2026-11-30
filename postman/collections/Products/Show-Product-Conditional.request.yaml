@@ -1,0 +1,8 @@
+$kind: http-request
+description: "Send the ETag from a previous Show Product response; 304 Not Modified if unchanged."
+url: "{{base-url}}/api/products/1"
+method: GET
+headers:
+  Accept: application/json
+  If-None-Match: W/"product-1-v0"
+order: 2500

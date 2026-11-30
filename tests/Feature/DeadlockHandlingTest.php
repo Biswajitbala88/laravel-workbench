@@ -34,7 +34,7 @@ class DeadlockHandlingTest extends TestCase
 
     public function test_a_deadlock_is_retried_and_the_order_succeeds_once(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 10]);
 
         $attempts = 0;
@@ -54,7 +54,7 @@ class DeadlockHandlingTest extends TestCase
 
     public function test_deadlock_on_every_attempt_returns_503_with_retry_after(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 10]);
 
         $attempts = 0;

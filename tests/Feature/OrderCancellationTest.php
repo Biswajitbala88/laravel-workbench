@@ -20,7 +20,7 @@ class OrderCancellationTest extends TestCase
 
     public function test_cancelling_restores_stock_and_marks_order_cancelled(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $a = Product::factory()->create(['stock' => 5]);
         $b = Product::factory()->create(['stock' => 3]);
 
@@ -43,7 +43,7 @@ class OrderCancellationTest extends TestCase
 
     public function test_cancelling_twice_restores_stock_only_once(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 5]);
         $orderId = $this->placeOrder([['product_id' => $product->id, 'quantity' => 2]]);
 
@@ -57,7 +57,7 @@ class OrderCancellationTest extends TestCase
 
     public function test_items_whose_product_was_deleted_are_skipped(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $kept = Product::factory()->create(['stock' => 5]);
         $deleted = Product::factory()->create(['stock' => 5]);
         $orderId = $this->placeOrder([
@@ -74,10 +74,10 @@ class OrderCancellationTest extends TestCase
     public function test_cannot_cancel_someone_elses_order(): void
     {
         $product = Product::factory()->create(['stock' => 5]);
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $orderId = $this->placeOrder([['product_id' => $product->id, 'quantity' => 2]]);
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $this->postJson("/api/orders/{$orderId}/cancel")
             ->assertNotFound()
             ->assertExactJson(['message' => 'Order not found.']);

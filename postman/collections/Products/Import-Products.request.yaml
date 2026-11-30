@@ -1,0 +1,8 @@
+$kind: http-request
+description: "Admin. Body: form-data, key \"file\" = CSV with header name,price[,description,stock] (max 5000 rows, 2 MB). Returns 202 + Location."
+url: "{{base-url}}/api/products/imports"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 9000

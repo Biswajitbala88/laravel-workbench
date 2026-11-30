@@ -49,7 +49,7 @@ class PerformanceTest extends TestCase
     public function test_orders_index_runs_the_same_number_of_queries_for_1_or_20_orders(): void
     {
         $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $product = Product::factory()->create(['stock' => 1000]);
 
         $this->buy($product, 1);
@@ -67,7 +67,7 @@ class PerformanceTest extends TestCase
 
     public function test_top_products_report_aggregates_in_one_query_and_ignores_cancelled_orders(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
         [$lamp, $desk, $chair] = Product::factory()->count(3)->sequence(
             ['name' => 'Lamp', 'price' => 10, 'stock' => 100],
             ['name' => 'Desk', 'price' => 200, 'stock' => 100],
@@ -97,7 +97,7 @@ class PerformanceTest extends TestCase
 
     public function test_report_is_cached(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 100]);
         $this->buy($product, 1);
 
@@ -113,10 +113,10 @@ class PerformanceTest extends TestCase
 
     public function test_report_is_admin_only_and_validated(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $this->getJson('/api/reports/top-products')->assertForbidden();
 
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
         $this->getJson('/api/reports/top-products?limit=500')->assertUnprocessable()->assertJsonValidationErrors('limit');
     }
 }

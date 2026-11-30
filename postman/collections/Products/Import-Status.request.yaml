@@ -1,0 +1,8 @@
+$kind: http-request
+description: "Batch progress: status, progress %, jobs total/pending/failed."
+url: "{{base-url}}/api/products/imports/1"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 9100

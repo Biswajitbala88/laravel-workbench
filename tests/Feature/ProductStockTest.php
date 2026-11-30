@@ -15,7 +15,7 @@ class ProductStockTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
     }
 
     public function test_set_stock_with_current_version_succeeds_and_bumps_version(): void
@@ -94,7 +94,7 @@ class ProductStockTest extends TestCase
 
         $this->postJson("/api/products/{$product->id}/stock/adjust", ['delta' => 0])->assertUnprocessable();
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $this->postJson("/api/products/{$product->id}/stock/adjust", ['delta' => 1])->assertForbidden();
         $this->putJson("/api/products/{$product->id}/stock", ['stock' => 1, 'version' => 0])->assertForbidden();
     }

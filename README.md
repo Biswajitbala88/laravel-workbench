@@ -36,19 +36,19 @@ The goal is to go beyond basic CRUD operations and understand how production-rea
 - [x] API Pagination
 
 ### Queues & Background Processing
-- [ ] Laravel Queues
-- [ ] Job Batching
-- [ ] Job Retries & Failure Handling
-- [ ] Queue Workers
-- [ ] Scheduled Tasks
+- [x] Laravel Queues
+- [x] Job Batching
+- [x] Job Retries & Failure Handling
+- [x] Queue Workers
+- [x] Scheduled Tasks
 
 ### API Development & Security
-- [ ] RESTful API Best Practices
+- [x] RESTful API Best Practices
 - [x] Laravel Sanctum Authentication
 - [x] API Rate Limiting
 - [x] Request Validation
 - [x] API Resource Transformation
-- [ ] Secure API Development
+- [x] Secure API Development
 
 ### Real-World Integrations
 - [x] Payment Gateway Integration
@@ -121,6 +121,23 @@ Application URL:
 
 ```text
 http://127.0.0.1:8000
+```
+
+Run a queue worker (exports, imports, webhooks and notifications are queued):
+
+```bash
+php artisan queue:work --queue=webhooks,default,exports,imports --tries=3 --timeout=60
+```
+
+Queues are listed in priority order. `--timeout` (60 s) must stay below the
+connection's `retry_after` (90 s), or another worker may pick up a job that is
+still running. Restart workers after each deploy with `php artisan queue:restart`.
+
+Run the scheduler (expires unpaid orders, prunes tokens, idempotency keys, exports, batches and failed jobs):
+
+```bash
+php artisan schedule:work          # local
+* * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1   # production cron
 ```
 
 ## 📂 Project Structure

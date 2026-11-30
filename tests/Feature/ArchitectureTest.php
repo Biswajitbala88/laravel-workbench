@@ -46,7 +46,7 @@ class ArchitectureTest extends TestCase
     {
         $this->app->instance(ProductRepository::class, new class implements ProductRepository
         {
-            public function paginate(?string $search, int $perPage): LengthAwarePaginator
+            public function paginate(array $filters, int $perPage): LengthAwarePaginator
             {
                 throw new \LogicException('not used');
             }
@@ -77,7 +77,7 @@ class ArchitectureTest extends TestCase
 
     public function test_every_kind_of_write_invalidates_the_cached_product(): void
     {
-        Sanctum::actingAs(User::factory()->admin()->create());
+        Sanctum::actingAs(User::factory()->admin()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 10, 'price' => 5]);
         $show = fn () => $this->getJson("/api/products/{$product->id}")->json('data');
 
@@ -105,7 +105,7 @@ class ArchitectureTest extends TestCase
     public function test_placing_and_cancelling_dispatch_domain_events(): void
     {
         Event::fake([OrderPlaced::class, OrderCancelled::class]);
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 5]);
 
         $id = $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->json('data.id');
@@ -118,7 +118,7 @@ class ArchitectureTest extends TestCase
     public function test_confirmation_is_sent_through_a_queued_listener(): void
     {
         Queue::fake();
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $product = Product::factory()->create(['stock' => 5]);
 
         $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertCreated();
@@ -130,7 +130,7 @@ class ArchitectureTest extends TestCase
     {
         Notification::fake();
         $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $product = Product::factory()->create(['stock' => 5, 'name' => 'Desk Lamp']);
 
         $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 2]]])->assertCreated();
@@ -171,7 +171,7 @@ class ArchitectureTest extends TestCase
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeaderMissing('Strict-Transport-Security'); // plain HTTP
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $response = $this->withToken('anything')->getJson('/api/orders');
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
     }

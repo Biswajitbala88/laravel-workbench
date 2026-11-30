@@ -1,0 +1,8 @@
+$kind: http-request
+description: "Replace the UUID with an id from List Failed Jobs."
+url: "{{base-url}}/api/admin/failed-jobs/00000000-0000-0000-0000-000000000000/retry"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 2000

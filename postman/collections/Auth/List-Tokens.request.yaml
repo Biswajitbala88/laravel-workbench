@@ -1,0 +1,8 @@
+$kind: http-request
+description: "Needs a full-access (login) token."
+url: "{{base-url}}/api/auth/tokens"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 7000

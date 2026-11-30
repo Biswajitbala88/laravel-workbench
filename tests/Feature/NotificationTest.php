@@ -19,7 +19,7 @@ class NotificationTest extends TestCase
 
     private function order(User $user): void
     {
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $product = Product::factory()->create(['stock' => 5]);
         $this->postJson('/api/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertCreated();
     }

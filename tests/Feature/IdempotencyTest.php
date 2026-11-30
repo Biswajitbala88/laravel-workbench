@@ -24,7 +24,7 @@ class IdempotencyTest extends TestCase
         parent::setUp();
         $this->user = User::factory()->create();
         $this->product = Product::factory()->create(['stock' => 10]);
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
     }
 
     private function order(string $key, int $quantity = 2)
@@ -58,7 +58,7 @@ class IdempotencyTest extends TestCase
     {
         $this->order('shared-key')->assertCreated();
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $this->order('shared-key')->assertCreated()->assertHeaderMissing('Idempotent-Replayed');
 
         $this->assertSame(2, Order::count());

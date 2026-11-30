@@ -28,7 +28,7 @@ class PaymentTest extends TestCase
 
     public function test_paying_an_order_creates_a_pending_payment_and_returns_a_client_secret(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $orderId = $this->placeOrder();
 
         $this->postJson("/api/orders/{$orderId}/pay")
@@ -41,7 +41,7 @@ class PaymentTest extends TestCase
 
     public function test_paying_again_reuses_the_pending_payment(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $orderId = $this->placeOrder();
 
         $first = $this->postJson("/api/orders/{$orderId}/pay")->assertCreated()->json('data.payment');
@@ -54,7 +54,7 @@ class PaymentTest extends TestCase
 
     public function test_cancelled_orders_and_other_users_orders_cannot_be_paid(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $orderId = $this->placeOrder();
         $this->postJson("/api/orders/{$orderId}/cancel")->assertOk();
 
@@ -63,7 +63,7 @@ class PaymentTest extends TestCase
             ->assertJsonPath('message', "Order #{$orderId} is cancelled and cannot be paid.");
 
         $other = $this->placeOrder();
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $this->postJson("/api/orders/{$other}/pay")->assertNotFound();
     }
 
@@ -75,7 +75,7 @@ class PaymentTest extends TestCase
             'id' => 'pi_123', 'status' => 'requires_payment_method', 'client_secret' => 'pi_123_secret_abc',
         ])]);
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $orderId = $this->placeOrder();
 
         $this->postJson("/api/orders/{$orderId}/pay")
@@ -100,7 +100,7 @@ class PaymentTest extends TestCase
             ->push(['error' => 'down'], 503)->push(['error' => 'down'], 503)->push(['error' => 'down'], 503)
             ->push(['id' => 'pi_9', 'status' => 'requires_payment_method', 'client_secret' => 's']);
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $orderId = $this->placeOrder();
 
         // 3 attempts (with retry) all 503 → our API says 502 Bad Gateway, not 500.
@@ -117,7 +117,7 @@ class PaymentTest extends TestCase
         $this->app->forgetInstance(PaymentGateway::class);
         Http::fake(['api.stripe.com/*' => Http::response(['error' => ['message' => 'Invalid API Key']], 401)]);
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $orderId = $this->placeOrder();
 
         $this->postJson("/api/orders/{$orderId}/pay")->assertStatus(502);

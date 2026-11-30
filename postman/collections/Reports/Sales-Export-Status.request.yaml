@@ -1,0 +1,8 @@
+$kind: http-request
+description: "When completed, data.download_url is a signed link valid for 15 minutes (no token needed)."
+url: "{{base-url}}/api/reports/sales-exports/1"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{YOUR_TOKEN}}
+order: 3000
